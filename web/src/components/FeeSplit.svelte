@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { FeeShares } from '../lib/fees'
+  import { pctOfFee, pctOfTrade, type FeeShares } from '../lib/fees'
   // Where every trade's fee goes, the one component for it (Home, Coin, Launch, Treasury): a 12px bar whose segments are as
   // wide as the shares passed in, one legend row per share with its percentage aligned right, and one line (no per-$100 figures: research/COPY-AUDIT.md). The shares
   // arrive computed (lib/fees.ts); nothing here is typed in. Tones are steps of the text ink, so they read on light and dark
@@ -15,7 +15,6 @@
     { key: 'creator', who: creatorWho, bps: split.creatorBps },
     { key: 'meteora', who: 'Meteora', bps: split.meteoraBps },
   ].filter((r) => r.bps > 0) : [])
-  const pct = (bps: number) => `${Math.round(bps / 10) / 10}%`
   const text = $derived(line ?? (split && split.creatorBps > 0
     ? 'Holders are paid in ZEC each round. The creator claims their share from the coin page.'
     : 'Holders are paid in ZEC each round.'))
@@ -46,12 +45,12 @@
       </div>
       <div class="cols">
         <div class="legend">
-          <p class="hdr"><span>Where the <span class="mono">{split.feeBps / 100}%</span> curve fee goes</span></p>
+          <p class="hdr"><span>Where the <span class="mono">{split.feeBps / 100}%</span> curve fee goes</span><span class="cols2"><span>of the fee</span><span>of every trade</span></span></p>
           <dl>
             {#each rows as r (r.key)}
               <div class="row">
                 <dt><span class="key {r.key}" aria-hidden="true"></span>{r.who}</dt>
-                <dd class="mono">{pct(r.bps)}</dd>
+                <dd class="mono"><span>{pctOfFee(r.bps)}%</span><span>{pctOfTrade(split.feeBps, r.bps)}%</span></dd>
               </div>
             {/each}
           </dl>
@@ -83,6 +82,10 @@
   .row { font-size: var(--t-16); }
   .row dt { display: flex; align-items: center; gap: var(--s-2); }
   .row dd { margin: 0; }
+  .row dd, .cols2 { display: flex; gap: var(--s-5); }
+  .row dd span, .cols2 span { min-width: 7ch; text-align: right; }
+  .cols2 span:last-child { min-width: 14ch; }
+  .row dd span:last-child { min-width: 14ch; }
   .key { width: 12px; height: 12px; border-radius: var(--r-xs); flex: none; }
   .line { font-size: var(--t-16); color: var(--ink-2); max-width: 44ch; }
   .retry { justify-self: start; }

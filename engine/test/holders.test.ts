@@ -9,7 +9,7 @@ import { deriveDammV2PoolAuthority, deriveDbcPoolAuthority } from "@meteora-ag/d
 import { config } from "../src/config";
 import { getConnection } from "../src/solana";
 import { loadKeeperKeypair } from "../src/keeper";
-import { eligibleHolders, getExcludedOwners, getAllTokenAccountsForMint, getMintTokenProgram, isNormalWallet } from "../src/holders";
+import { eligibleHolders, extraExcludedOwners, getExcludedOwners, getAllTokenAccountsForMint, getMintTokenProgram, isNormalWallet } from "../src/holders";
 
 const entry = (owner: string, balance: bigint) => ({ owner, tokenAccount: Keypair.generate().publicKey.toBase58(), balance });
 const wallet = () => Keypair.generate().publicKey.toBase58();
@@ -86,5 +86,17 @@ describe.if(await validatorUp())("the base mint's actual token program (live val
   test("an account that is not a token mint is refused", async () => {
     await expect(getMintTokenProgram(Keypair.generate().publicKey)).rejects.toThrow(/not found/);
     await expect(getMintTokenProgram(new PublicKey("11111111111111111111111111111111"))).rejects.toThrow(/not a token program/);
+  });
+});
+
+describe("extraExcludedOwners", () => {
+  const a = Keypair.generate().publicKey.toBase58();
+  const b = Keypair.generate().publicKey.toBase58();
+  test("reads a comma-separated list and ignores blanks", () => {
+    expect(extraExcludedOwners(` ${a}, ,${b},`)).toEqual([a, b]);
+    expect(extraExcludedOwners(undefined)).toEqual([]);
+  });
+  test("a malformed wallet throws instead of being skipped", () => {
+    expect(() => extraExcludedOwners("not-a-wallet")).toThrow();
   });
 });

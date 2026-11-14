@@ -134,3 +134,33 @@ export function statsFromTrades(trades: ChainTrade[], now: number): PoolStats {
     reserveZec: null, fdvZec: null, createdAt: null, graduationPct: null, graduated: null, at: now,
   }
 }
+
+// A coin that graduated trades in a pool the engine's poolId does not name: poolId stays the curve account, which is empty after
+// the move (read 2026-11-02: $SNARKS curve account 0 liquidity, 0 trades; its DAMM v2 pool holds the liquidity and the volume the
+// pad itself records). So for a graduated coin ask the provider which Meteora DAMM v2 pool quoted in ZEC holds the most liquidity,
+// and fall back to poolId when it cannot say. Read once per coin per 10 minutes.
+const ZEC_QUOTE = 'solana_A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS'
+const POOL_TTL = 600_000
+const poolFor = new Map<string, { at: number; pool: string }>()
+
+export async function tradingPool(mint: string, poolId: string, stage: 'curve' | 'graduated'): Promise<string> {
+  if (stage !== 'graduated') return poolId
+  const hit = poolFor.get(mint)
+  if (hit && Date.now() - hit.at < POOL_TTL) return hit.pool
+  try {
+    const body = (await get(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${encodeURIComponent(mint)}/pools`)) as {
+      data?: { attributes?: Record<string, unknown>; relationships?: Record<string, { data?: { id?: string } }> }[]
+    }
+    let best: { pool: string; reserve: number } | null = null
+    for (const row of body.data ?? []) {
+      const a = row.attributes ?? {}, r = row.relationships ?? {}
+      const reserve = num(a.reserve_in_usd)
+      if (typeof a.address !== 'string' || reserve === null) continue
+      if (r.quote_token?.data?.id !== ZEC_QUOTE || r.dex?.data?.id !== 'meteora-damm-v2') continue
+      if (!best || reserve > best.reserve) best = { pool: a.address, reserve }
+    }
+    const pool = best?.pool ?? poolId
+    poolFor.set(mint, { at: Date.now(), pool })
+    return pool
+  } catch { return poolId }
+}

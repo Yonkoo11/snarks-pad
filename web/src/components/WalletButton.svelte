@@ -1,8 +1,9 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { wallet, walletOptions } from '../lib/wallet.svelte'
+  import { wallet, walletOptions, noirOption } from '../lib/wallet.svelte'
+  import { getWallets } from '@wallet-standard/app'
   import { short } from '../lib/format'
-  import { api, onMode } from '../lib/api'
+  import { api, onMode, USE_REAL } from '../lib/api'
   import { solscanAccountUrl } from '../lib/explorer'
   import { profileHref } from '../lib/profile'
   import { router } from '../lib/router.svelte'
@@ -19,8 +20,27 @@
   $effect(() => { void router.route; open = false })
   let allowTest = $state(false)
   let mode = $state<PadMode | null>(null)
-  $effect(() => onMode((m) => { mode = m; allowTest = m !== 'mainnet' }))
-  const opts = $derived(open ? walletOptions(allowTest) : [])
+  $effect(() => onMode((m) => { mode = m; allowTest = m !== 'mainnet' || !USE_REAL }))
+  const opts = $derived.by(() => { void regTick; return open ? walletOptions(allowTest) : [] })
+  const noir = $derived(open ? noirOption() : null)
+  // Noir: the row opens a passphrase field; the key it gives connects at once when it has launched a coin here, else its address is shown
+  // first to match against the recovery file (lib/noirPick.ts). All of it is forgotten when the menu closes.
+  let noirOpen = $state(false)
+  let noirPass = $state('')
+  let noirConfirm = $state<string | null>(null)
+  $effect(() => { if (!open) { noirOpen = false; noirPass = ''; noirConfirm = null } })
+  async function unlockNoir(confirmed?: string) {
+    if (noirPass === '' || wallet.busy) return
+    noirConfirm = await wallet.connectNoir(noirPass, confirmed)
+    if (wallet.address) { open = false; await tick(); trigger?.focus() }
+  }
+  // A wallet that registers after the menu opened (its extension loaded late): re-read the list when one arrives.
+  let regTick = $state(0)
+  $effect(() => {
+    let off: (() => void) | undefined
+    try { off = getWallets().on('register', () => { regTick += 1 }) } catch { /* older wallets only */ }
+    return () => { try { off?.() } catch { /* ignore */ } }
+  })
   let root: HTMLDivElement
   let trigger = $state<HTMLButtonElement>()
   let menu = $state<HTMLDivElement>()
@@ -47,7 +67,7 @@
     return [
       { label: 'View my profile', href: profileHref(a) },
       { label: 'Rewards', href: profileHref(a, 'rewards') },
-      { label: 'Shielded delivery', href: '#/shielded', shielded: true },
+      { label: 'Shielded delivery', href: '/shielded', shielded: true },
       ...(launched > 0 ? [{ label: 'My coins', href: profileHref(a, 'launched') }] : []),
       ...(scan ? [{ label: 'View on Solscan', href: scan, external: true }] : []),
     ]
@@ -120,7 +140,7 @@
       <div class="menu panel" class:left={align === 'left'}>
         <div class="items" id={menuId} role="menu" aria-label="Connected wallet {short(wallet.address, 6, 6)}" tabindex="-1" bind:this={menu} onkeydown={onMenuKey}>
           <div class="who" role="none">
-            <p class="label">Connected with {wallet.kind === 'test' ? 'the test wallet' : wallet.kind}</p>
+            <p class="label">Connected with {wallet.kind === 'test' ? 'the test wallet' : wallet.kind === 'noir' ? 'Noir (creator key)' : wallet.kind?.startsWith('std:') ? wallet.kind.slice(4) : wallet.kind}</p>
             <div class="idrow">
               <span class="mono" title={wallet.address}>{short(wallet.address, 6, 6)}</span>
               <button class="copy caps" role="menuitem" tabindex="-1" type="button" onclick={copyAddress} aria-label="Copy the wallet address">{copied ? 'Copied' : 'Copy'}</button>
@@ -150,6 +170,23 @@
             <a class="btn ghost block opt" href={o.url} target="_blank" rel="noreferrer">Get {o.name}</a>
           {/if}
         {/each}
+        {#if noir}
+          <p class="label">Zcash wallet</p>
+          {#if !noir.installed}
+            <a class="btn ghost block opt" href={noir.url} target="_blank" rel="noreferrer">Get {noir.name}</a>
+          {:else if !noirOpen}
+            <button class="btn block opt" type="button" onclick={() => (noirOpen = true)}>{noir.name} (creator key)</button>
+          {:else}
+            <p class="muted small">Noir signs a short text and your creator passphrase finishes the key. It stays in this tab only.</p>
+            <input class="input" type="password" autocomplete="off" bind:value={noirPass} oninput={() => (noirConfirm = null)} placeholder="Your creator passphrase" aria-label="Creator passphrase" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void unlockNoir() } }} />
+            {#if noirConfirm}
+              <p class="muted small">This passphrase gives <span class="mono" title={noirConfirm}>{short(noirConfirm, 6, 6)}</span>, a wallet that has launched nothing here. Connect it only if that address is in your recovery file; a mistyped passphrase gives a different wallet.</p>
+              <button class="btn block opt" type="button" disabled={wallet.busy} onclick={() => unlockNoir(noirConfirm ?? undefined)}>It matches my recovery file</button>
+            {:else}
+              <button class="btn block opt" type="button" disabled={wallet.busy || noirPass === ''} onclick={() => unlockNoir()}>{wallet.busy ? 'Waiting for Noir…' : 'Unlock with Noir'}</button>
+            {/if}
+          {/if}
+        {/if}
         {#if wallet.error}<p class="error">{wallet.error}</p>{/if}
       </div>
     {/if}
@@ -191,5 +228,6 @@
   .item.out { margin-top: var(--s-2); color: var(--ink-2); }
   .key { width: 12px; height: 12px; border-radius: var(--r-xs); flex: none; }
   .opt { justify-content: flex-start; }
+  .small { font-size: var(--t-14); margin: 0; }
   :global(.wb-left) .menu { left: 0; right: auto; }
 </style>

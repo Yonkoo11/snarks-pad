@@ -3,6 +3,7 @@
 // the tier, and a fact the engine did not send is null, which the page shows as a dash. No network and no browser in this file, so a test runs it as it is.
 import { ZATS, feeLabel, zecRounded } from './format'
 import type { Tier } from './types'
+import { shareOfFee } from './creatorShare'
 import { windowParts, windowValue, type WindowParts } from './window'
 
 /**
@@ -65,15 +66,23 @@ export interface TierFacts {
   creatorShare: string | null // the creator's part of the fee, null on the tier that has none
 }
 
-/** The fee numbers of a tier, printed the way the fee strip and the tier picker print them (lib/format, lib/fees). */
-export function factsOfTier(t: Tier): TierFacts {
+/**
+ * The fee numbers of a tier, printed the way the fee strip and the tier picker print them (lib/format, lib/fees). With a creator share typed on the
+ * form (a whole percent of the pad's 80%, the number the launch sends as its custom config), the split is worked out from it the way the line under
+ * the share field does (lib/creatorShare), so the card and that line never disagree; without one, the tier's own split.
+ */
+export function factsOfTier(t: Tier, creatorPct: number | null = null): TierFacts {
+  const split = creatorPct === null ? { creator: t.creatorShareBps, holders: t.holderShareBps } : bpsOfFee(shareOfFee(creatorPct))
   return {
     fee: feeLabel({ feeBps: t.feeBps, stage: 'curve' }),
-    holdersShare: shareText(t.holderShareBps),
-    holdersOfTrade: `${Math.round((t.feeBps * t.holderShareBps) / 10_000) / 100}%`,
-    creatorShare: t.creatorShareBps > 0 ? shareText(t.creatorShareBps) : null,
+    holdersShare: shareText(split.holders),
+    holdersOfTrade: `${Math.round((t.feeBps * split.holders) / 10_000) / 100}%`,
+    creatorShare: split.creator > 0 ? shareText(split.creator) : null,
   }
 }
+
+/** The typed split (percent of the whole fee) in the bps of the whole fee that a tier carries. */
+const bpsOfFee = (s: { creator: number; holders: number }) => ({ creator: Math.round(s.creator * 100), holders: Math.round(s.holders * 100) })
 
 /** The fee split of a tier in bps of the whole fee: what the one line under the picker needs (a tier of GET /tiers has all of it). */
 export type FeeSplitOfTier = Pick<Tier, 'feeBps' | 'creatorShareBps' | 'holderShareBps' | 'teamShareBps' | 'meteoraShareBps'>

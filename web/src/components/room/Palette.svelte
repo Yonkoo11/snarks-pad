@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { router } from '../../lib/router.svelte'
   import { api } from '../../lib/api'
   import type { IndexCoin } from '../../lib/types'
   import { layers, dossierKey, type DossierTab } from '../../lib/layers.svelte'
@@ -16,13 +17,13 @@
   let box = $state<HTMLInputElement>()
 
   const PLACES = [
-    { label: 'Pad', hint: 'the door', href: '#/' },
-    { label: 'Coins', hint: 'every coin', href: '#/coins' },
-    { label: 'Payouts', hint: 'every round, verifiable', href: '#/payouts' },
-    { label: 'Me', hint: 'your coins and payouts', href: '#/me' },
-    { label: 'Launch a coin', hint: 'the one act', href: '#/launch' },
-    { label: 'Shielded delivery', hint: 'seal the envelope', href: '#/shielded' },
-    { label: 'How the pad works', hint: 'the route a fee takes', href: '#/how' },
+    { label: 'Pad', hint: 'the door', href: '/' },
+    { label: 'Coins', hint: 'every coin', href: '/coins' },
+    { label: 'Payouts', hint: 'every round, verifiable', href: '/payouts' },
+    { label: 'Me', hint: 'your coins and payouts', href: '/me' },
+    { label: 'Launch a coin', hint: 'the one act', href: '/launch' },
+    { label: 'Shielded delivery', hint: 'seal the envelope', href: '/shielded' },
+    { label: 'How the pad works', hint: 'the route a fee takes', href: '/how' },
   ]
   // a row goes to a page (href) or runs an act (run); on a coin, Shift+Enter opens its sheet instead of its page
   type Row = { id: string; label: string; hint: string; href?: string; run?: () => void; sheet?: () => void }
@@ -56,7 +57,7 @@
       .map((p, i) => ({ id: `pal-p${i}`, ...p }))
     const cs = (needle ? coins.filter((c) => c.name.toLowerCase().includes(needle) || c.symbol.toLowerCase().includes(needle)) : coins)
       .slice(0, 8)
-      .map((c, i) => ({ id: `pal-c${i}`, label: c.name, hint: `$${c.symbol}`, href: `#/coin/${c.mint}`, sheet: openSheet(c) }))
+      .map((c, i) => ({ id: `pal-c${i}`, label: c.name, hint: `$${c.symbol}`, href: `/coin/${c.mint}`, sheet: openSheet(c) }))
     return [...places, ...cs]
   })
   $effect(() => { rows; active = 0 })
@@ -72,7 +73,7 @@
     open = false
     if (asSheet && r.sheet) { r.sheet(); return }
     if (r.run) { r.run(); return }
-    if (r.href) location.hash = r.href.slice(1)
+    if (r.href) router.go(r.href)
   }
   function onGlobalKey(e: KeyboardEvent) {
     if (open) return

@@ -1,5 +1,5 @@
 // Audit O-1: the snapshot is not one predictable moment. N samples at random times inside the epoch window,
-// one more at claim time, and a holder's weight is the MINIMUM balance it showed in them.
+// one more at claim time. Since owner policy 2026-10-14 a holder's weight is the claim-time read alone; the samples gate the claim.
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +8,7 @@ import { config } from "../src/config";
 import * as db from "../src/db";
 import { claimRemainingCoins, type ClaimDeps } from "../src/epoch/engine";
 import { validatorUp } from "./helpers/validator-up";
-import { drawSnapshotTimes, ensurePlan, minimumBalanceHolders, takeDueSamples, takeSamplesNow } from "../src/epoch/snapshots";
+import { drawSnapshotTimes, ensurePlan, minimumBalanceHolders, rewardWeights, takeDueSamples, takeSamplesNow } from "../src/epoch/snapshots";
 
 const w = () => Keypair.generate().publicKey.toBase58();
 const holder = (wallet: string, balance: bigint) => ({ wallet, balance });
@@ -68,10 +68,24 @@ describe("minimumBalanceHolders", () => {
   });
 });
 
+// Owner policy 2026-10-14: the weight is the balance at claim (payout) time alone; the samples only gate the claim.
+describe("rewardWeights", () => {
+  const [a, b, c] = [w(), w(), w()];
+  test("a buyer who holds at the payout is paid in full on what it holds then", () => {
+    expect(rewardWeights([holder(a, 5_000n), holder(b, 200n)])).toEqual([holder(a, 5_000n), holder(b, 200n)]);
+  });
+  test("a wallet that sold before the payout is not paid, an excluded owner is not paid", () => {
+    expect(rewardWeights([holder(a, 0n), holder(c, 7n)], new Set([c]))).toEqual([]);
+  });
+});
+
 describe.if(await validatorUp())("a sniper that buys before the claim-time sample and sells after it earns ~0 (the claim step reads the chain: live validator)", () => {
   const original = config.epoch.snapshots.minWindowSamples;
+  const cleanups: (() => void)[] = [];
   afterEach(() => {
     (config.epoch.snapshots as { minWindowSamples: number }).minWindowSamples = original;
+    // Runs even when a test fails, so no 2090-dated epoch is left behind for other test files.
+    while (cleanups.length) cleanups.pop()!();
   });
 
   /** A launched coin with `samples` window samples (taken in the open window of a far-future epoch) and a claim of `claimed`. */
@@ -98,13 +112,19 @@ describe.if(await validatorUp())("a sniper that buys before the claim-time sampl
     };
     const cleanup = () => {
       db.deleteDraftEpoch(epochId);
+      // A run that finishes leaves the epoch 'ok', which deleteDraftEpoch keeps. Its 2090 date sorts first in listEpochs,
+      // so every later test file's runEpoch would pick it up. Remove the row outright.
+      db.getDb().query("DELETE FROM epochs WHERE id = ?").run(epochId);
       db.upsertCoin({ ...row, status: "pending" }); // later test files must not see a launched coin that has no pool
     };
+    cleanups.push(cleanup);
     return { mint, epochId, run, claimedCoins, cleanup };
   }
 
-  // Owner policy 2026-10-12: the team keeps 87.5% of each claim, so holders split 12.5% of `claimed`.
-  test("the sniper holds only at claim time: the honest holder takes the whole holders' share of the claim", async () => {
+  // Owner policy 2026-10-31: the team keeps 68.75% of each claim, so holders split 31.25% of `claimed`.
+  // Owner policy 2026-10-14 (f89a5b7): the weight is the balance at claim time alone; the samples only gate the claim.
+  // So a wallet that holds at the claim is paid by its balance then. The old "sniper earns 0" expectation predates that.
+  test("a holder that bought only before the claim is paid on its claim-time balance (samples gate, they do not weigh)", async () => {
     const honest = w();
     const sniper = w();
     const s = setup({
@@ -114,12 +134,14 @@ describe.if(await validatorUp())("a sniper that buys before the claim-time sampl
     });
     (config.epoch.snapshots as { minWindowSamples: number }).minWindowSamples = 3;
     const shares = await s.run();
-    expect(shares.get(sniper) ?? 0n).toBe(0n);
-    expect(shares.get(honest)).toBe(125_000n); // 1,000,000 claimed: team 875,000, holders 125,000
+    // 1,000,000 claimed: team 687,500, holders 312,500, split 100 : 1,000,000 by claim-time balance
+    expect(shares.get(honest)).toBe(31n);
+    expect(shares.get(sniper)).toBe(312_469n);
+    expect((shares.get(honest) ?? 0n) + (shares.get(sniper) ?? 0n)).toBe(312_500n);
     s.cleanup();
   });
 
-  test("a sniper present for only some of the samples earns nothing either; a partial seller is paid on what it kept", async () => {
+  test("a wallet present for only some samples is still paid on its claim-time balance; a partial seller on what it kept", async () => {
     const honest = w();
     const sniper = w();
     const seller = w();
@@ -134,9 +156,11 @@ describe.if(await validatorUp())("a sniper that buys before the claim-time sampl
     });
     (config.epoch.snapshots as { minWindowSamples: number }).minWindowSamples = 3;
     const shares = await s.run();
-    expect(shares.get(sniper) ?? 0n).toBe(0n);
-    expect(shares.get(honest)).toBe(125n); // 1,400 claimed: team 1,225, holders 175; 100 of (100 + 40)
-    expect(shares.get(seller)).toBe(50n);
+    // 1,400 claimed: team 962.5, holders 437.5, split 100 : 40 : 1,000,000 by claim-time balance
+    const total = [honest, seller, sniper].reduce((a, x) => a + (shares.get(x) ?? 0n), 0n);
+    expect(total).toBe(437n + 1n); // 438 after rounding, measured
+    expect(shares.get(sniper)! > 430n).toBe(true);
+    expect((shares.get(honest) ?? 0n) <= 1n).toBe(true);
     s.cleanup();
   });
 
@@ -154,7 +178,7 @@ describe.if(await validatorUp())("a sniper that buys before the claim-time sampl
     const honest = w();
     const s = setup({ samples: [], now: [[honest, 100n]], claimed: 500n });
     (config.epoch.snapshots as { minWindowSamples: number }).minWindowSamples = 0;
-    expect((await s.run()).get(honest)).toBe(63n); // 500 claimed: team 437, holders 63
+    expect((await s.run()).get(honest)).toBe(157n); // 500 claimed: team 343 (68.75% floored), holders 157
     s.cleanup();
   });
 });

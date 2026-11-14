@@ -7,10 +7,11 @@
   import { tradeFeed } from '../lib/tape'
   import { countdown, ago } from '../lib/format'
 
-  const { coins, bag, padPot, now }: {
+  const { coins, bag, padPot, nextAt = null, now }: {
     coins: Coin[] | null
     bag: Map<string, bigint> | null
     padPot: PadPot | null
+    nextAt?: string | null // the treasury's next round; the pot's own time can lag behind it
     now: number
   } = $props()
 
@@ -34,9 +35,10 @@
 
   const nearGrad = $derived((coins ?? []).filter((c) => c.stage === 'curve' && (c.curveProgress ?? 0) >= NEAR_GRAD).slice(0, 3))
   const paySoon = $derived.by(() => {
-    if (!padPot?.nextPayoutAt || !bag || bag.size === 0) return null
-    const ms = Date.parse(padPot.nextPayoutAt) - now
-    return ms > 0 && ms < SOON_MS ? padPot.nextPayoutAt : null
+    const at = nextAt ?? padPot?.nextPayoutAt
+    if (!at || !bag || bag.size === 0) return null
+    const ms = Date.parse(at) - now
+    return ms > 0 && ms < SOON_MS ? at : null
   })
   const any = $derived(nearGrad.length > 0 || paySoon !== null || devSells.length > 0)
 </script>
@@ -44,13 +46,13 @@
 {#if any}
   <div class="bells" role="status" aria-label="Things worth a look right now">
     {#each nearGrad as c (c.mint)}
-      <a class="bell" href="#/coin/{c.mint}"><span class="b-k caps">curve {Math.round((c.curveProgress ?? 0) * 100)}%</span> ${c.symbol} is close to graduating</a>
+      <a class="bell" href="/coin/{c.mint}"><span class="b-k caps">curve {Math.round((c.curveProgress ?? 0) * 100)}%</span> ${c.symbol} is close to graduating</a>
     {/each}
     {#if paySoon}
       <span class="bell"><span class="b-k caps">payday</span> a round pays your coins in {countdown(paySoon, now)}</span>
     {/if}
     {#each devSells as t (t.sig)}
-      <a class="bell warn" href="#/coin/{t.mint}"><span class="b-k caps">dev sold</span> ${t.symbol}, {ago(t.at, now)}</a>
+      <a class="bell warn" href="/coin/{t.mint}"><span class="b-k caps">dev sold</span> ${t.symbol}, {ago(t.at, now)}</a>
     {/each}
     <span class="b-note muted">fires only while this tab is open</span>
   </div>

@@ -1,0 +1,643 @@
+{
+  "probe": "F-038",
+  "cluster": "devnet",
+  "startedAt": "2026-10-05T01:34:47.988Z",
+  "schedule": {
+    "startBps": 5000,
+    "endBps": 100,
+    "periods": 10,
+    "windowS": 60,
+    "migrate": false,
+    "firstSwapMinFee": true
+  },
+  "scheduler": {
+    "linear": {
+      "baseFeeMode": 0,
+      "cliffFeeNumerator": "500000000",
+      "firstFactor_numberOfPeriod": 10,
+      "secondFactor_periodFrequency": "6",
+      "thirdFactor_reductionFactor": "49000000",
+      "endingBps_sdk": 100
+    },
+    "exponential": {
+      "baseFeeMode": 1,
+      "cliffFeeNumerator": "500000000",
+      "firstFactor_numberOfPeriod": 10,
+      "secondFactor_periodFrequency": "6",
+      "thirdFactor_reductionFactor": "3237",
+      "endingBps_sdk": 100.08382125196461
+    },
+    "table": [
+      {
+        "t": 0,
+        "linear": {
+          "numerator": "500000000",
+          "percent": "50.0000000%"
+        },
+        "exponential": {
+          "numerator": "500000000",
+          "percent": "50.0000000%"
+        }
+      },
+      {
+        "t": 1,
+        "linear": {
+          "numerator": "500000000",
+          "percent": "50.0000000%"
+        },
+        "exponential": {
+          "numerator": "500000000",
+          "percent": "50.0000000%"
+        }
+      },
+      {
+        "t": 4,
+        "linear": {
+          "numerator": "500000000",
+          "percent": "50.0000000%"
+        },
+        "exponential": {
+          "numerator": "500000000",
+          "percent": "50.0000000%"
+        }
+      },
+      {
+        "t": 5,
+        "linear": {
+          "numerator": "500000000",
+          "percent": "50.0000000%"
+        },
+        "exponential": {
+          "numerator": "500000000",
+          "percent": "50.0000000%"
+        }
+      },
+      {
+        "t": 9,
+        "linear": {
+          "numerator": "451000000",
+          "percent": "45.1000000%"
+        },
+        "exponential": {
+          "numerator": "338150000",
+          "percent": "33.8150000%"
+        }
+      },
+      {
+        "t": 10,
+        "linear": {
+          "numerator": "451000000",
+          "percent": "45.1000000%"
+        },
+        "exponential": {
+          "numerator": "338150000",
+          "percent": "33.8150000%"
+        }
+      },
+      {
+        "t": 15,
+        "linear": {
+          "numerator": "402000000",
+          "percent": "40.2000000%"
+        },
+        "exponential": {
+          "numerator": "228690844",
+          "percent": "22.8690844%"
+        }
+      },
+      {
+        "t": 20,
+        "linear": {
+          "numerator": "353000000",
+          "percent": "35.3000000%"
+        },
+        "exponential": {
+          "numerator": "154663618",
+          "percent": "15.4663618%"
+        }
+      },
+      {
+        "t": 25,
+        "linear": {
+          "numerator": "304000000",
+          "percent": "30.4000000%"
+        },
+        "exponential": {
+          "numerator": "104599005",
+          "percent": "10.4599005%"
+        }
+      },
+      {
+        "t": 30,
+        "linear": {
+          "numerator": "255000000",
+          "percent": "25.5000000%"
+        },
+        "exponential": {
+          "numerator": "70740307",
+          "percent": "7.0740307%"
+        }
+      },
+      {
+        "t": 35,
+        "linear": {
+          "numerator": "255000000",
+          "percent": "25.5000000%"
+        },
+        "exponential": {
+          "numerator": "70740307",
+          "percent": "7.0740307%"
+        }
+      },
+      {
+        "t": 40,
+        "linear": {
+          "numerator": "206000000",
+          "percent": "20.6000000%"
+        },
+        "exponential": {
+          "numerator": "47841669",
+          "percent": "4.7841669%"
+        }
+      },
+      {
+        "t": 45,
+        "linear": {
+          "numerator": "157000000",
+          "percent": "15.7000000%"
+        },
+        "exponential": {
+          "numerator": "32355321",
+          "percent": "3.2355321%"
+        }
+      },
+      {
+        "t": 50,
+        "linear": {
+          "numerator": "108000000",
+          "percent": "10.8000000%"
+        },
+        "exponential": {
+          "numerator": "21881903",
+          "percent": "2.1881903%"
+        }
+      },
+      {
+        "t": 55,
+        "linear": {
+          "numerator": "59000000",
+          "percent": "5.9000000%"
+        },
+        "exponential": {
+          "numerator": "14798731",
+          "percent": "1.4798731%"
+        }
+      },
+      {
+        "t": 59,
+        "linear": {
+          "numerator": "59000000",
+          "percent": "5.9000000%"
+        },
+        "exponential": {
+          "numerator": "14798731",
+          "percent": "1.4798731%"
+        }
+      },
+      {
+        "t": 60,
+        "linear": {
+          "numerator": "10000000",
+          "percent": "1.0000000%"
+        },
+        "exponential": {
+          "numerator": "10008382",
+          "percent": "1.0008382%"
+        }
+      },
+      {
+        "t": 61,
+        "linear": {
+          "numerator": "10000000",
+          "percent": "1.0000000%"
+        },
+        "exponential": {
+          "numerator": "10008382",
+          "percent": "1.0008382%"
+        }
+      },
+      {
+        "t": 120,
+        "linear": {
+          "numerator": "10000000",
+          "percent": "1.0000000%"
+        },
+        "exponential": {
+          "numerator": "10008382",
+          "percent": "1.0008382%"
+        }
+      },
+      {
+        "t": 3600,
+        "linear": {
+          "numerator": "10000000",
+          "percent": "1.0000000%"
+        },
+        "exponential": {
+          "numerator": "10008382",
+          "percent": "1.0008382%"
+        }
+      }
+    ],
+    "linearEndExact": true,
+    "exactPeriodCounts": [
+      1,
+      2,
+      4,
+      5,
+      10,
+      20
+    ]
+  },
+  "sdkAcceptance": {
+    "getFeeSchedulerParams": [
+      {
+        "label": "99% cliff -> 1% (9900 -> 100 bps)",
+        "sdk": "accepted",
+        "fields": {
+          "baseFeeMode": 0,
+          "cliffFeeNumerator": "990000000",
+          "firstFactor_numberOfPeriod": 10,
+          "secondFactor_periodFrequency": "6",
+          "thirdFactor_reductionFactor": "98000000",
+          "endingBps_sdk": 100
+        }
+      },
+      {
+        "label": "50% cliff -> 1% (5000 -> 100 bps)",
+        "sdk": "accepted",
+        "fields": {
+          "baseFeeMode": 0,
+          "cliffFeeNumerator": "500000000",
+          "firstFactor_numberOfPeriod": 10,
+          "secondFactor_periodFrequency": "6",
+          "thirdFactor_reductionFactor": "49000000",
+          "endingBps_sdk": 100
+        }
+      },
+      {
+        "label": "99.01% cliff (9901 bps)",
+        "sdk": "refused",
+        "error": "startingBaseFeeBps (9901 bps) exceeds maximum allowed value of 9900 bps"
+      },
+      {
+        "label": "ending fee 24 bps (below the 0.25% floor)",
+        "sdk": "refused",
+        "error": "endingBaseFeeBps (24 bps) is less than minimum allowed value of 25 bps"
+      },
+      {
+        "label": "ending fee 25 bps (the floor)",
+        "sdk": "accepted",
+        "fields": {
+          "baseFeeMode": 0,
+          "cliffFeeNumerator": "500000000",
+          "firstFactor_numberOfPeriod": 10,
+          "secondFactor_periodFrequency": "6",
+          "thirdFactor_reductionFactor": "49750000",
+          "endingBps_sdk": 25
+        }
+      },
+      {
+        "label": "flat 1% with periods set",
+        "sdk": "refused",
+        "error": "numberOfPeriod and totalDuration must both be zero"
+      },
+      {
+        "label": "decaying fee with 0 periods",
+        "sdk": "refused",
+        "error": "Total periods must be greater than zero"
+      },
+      {
+        "label": "decaying fee with 0 duration",
+        "sdk": "refused",
+        "error": "numberOfPeriod and totalDuration must both greater than zero"
+      },
+      {
+        "label": "60 s in 7 periods (60/7 is not whole)",
+        "sdk": "accepted",
+        "fields": {
+          "baseFeeMode": 0,
+          "cliffFeeNumerator": "500000000",
+          "firstFactor_numberOfPeriod": 7,
+          "secondFactor_periodFrequency": "8",
+          "thirdFactor_reductionFactor": "70000000",
+          "endingBps_sdk": 100
+        }
+      }
+    ],
+    "validateFeeScheduler": [
+      {
+        "label": "all three set",
+        "ok": true
+      },
+      {
+        "label": "reductionFactor 0, periods and frequency set",
+        "ok": false
+      },
+      {
+        "label": "numberOfPeriod 0, frequency and reduction set",
+        "ok": false
+      },
+      {
+        "label": "periodFrequency 0, periods and reduction set",
+        "ok": false
+      },
+      {
+        "label": "all three zero (flat)",
+        "ok": true
+      }
+    ]
+  },
+  "payer": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+  "quoteMint": "A7orkSNEb3Y2DWEBKULLJVLdfbiftsN71FJ7UnVhAaL9",
+  "config": {
+    "id": "8KW8umxAdoed79gKwooyWxCmDXpzKymQ42WM4DkGbCKi",
+    "sig": "af5E6iSguX1jZFEXCDiZw1SGdFA9GaS1hTRaCbmABMhujtQbRa8kAXyhGwMM2BLY4hDMqQmkrZf5Hcq2Zm213ta",
+    "readBack": {
+      "baseFeeMode": 0,
+      "cliffFeeNumerator": "500000000",
+      "firstFactor_numberOfPeriod": 10,
+      "secondFactor_periodFrequency": "6",
+      "thirdFactor_reductionFactor": "49000000",
+      "endingBps_sdk": 100,
+      "activationType": 1,
+      "feeNumeratorToBps_of_cliff": 5000,
+      "migrationQuoteThreshold": "666666666",
+      "creatorTradingFeePercentage": 0,
+      "enableFirstSwapWithMinFee": 1
+    }
+  },
+  "programAcceptance": [
+    {
+      "label": "(d) 99% cliff -> 1%, linear 12 x 5 s",
+      "fields": {
+        "baseFeeMode": 0,
+        "cliffFeeNumerator": "990000000",
+        "firstFactor_numberOfPeriod": 10,
+        "secondFactor_periodFrequency": "6",
+        "thirdFactor_reductionFactor": "98000000",
+        "endingBps_sdk": 100
+      },
+      "sdkValidateConfigParameters": "accepted",
+      "program": "ACCEPTED (simulation)",
+      "programError": null,
+      "programLog": null
+    },
+    {
+      "label": "(d) 99.01% cliff (990,100,000) -> 1%",
+      "fields": {
+        "baseFeeMode": 0,
+        "cliffFeeNumerator": "990100000",
+        "firstFactor_numberOfPeriod": 10,
+        "secondFactor_periodFrequency": "5",
+        "thirdFactor_reductionFactor": "81675000",
+        "endingBps_sdk": 1733.5
+      },
+      "sdkValidateConfigParameters": "refused: Invalid pool fees",
+      "program": "REFUSED",
+      "programError": "{\"InstructionError\":[0,{\"Custom\":6003}]}",
+      "programLog": "Program log: AnchorError thrown in programs/dynamic-bonding-curve/src/base_fee/fee_scheduler.rs:91. Error Code: ExceedMaxFeeBps. Error Number: 6003. Error Message: Exceeded max fee bps."
+    },
+    {
+      "label": "(e) 50% -> 24 bps (ending 2,399,996 < 2,500,000)",
+      "fields": {
+        "baseFeeMode": 0,
+        "cliffFeeNumerator": "500000000",
+        "firstFactor_numberOfPeriod": 10,
+        "secondFactor_periodFrequency": "5",
+        "thirdFactor_reductionFactor": "41466667",
+        "endingBps_sdk": 853.3333
+      },
+      "sdkValidateConfigParameters": "accepted",
+      "program": "ACCEPTED (simulation)",
+      "programError": null,
+      "programLog": null
+    },
+    {
+      "label": "(e) 50% -> 25 bps exactly (ending 2,500,000)",
+      "fields": {
+        "baseFeeMode": 0,
+        "cliffFeeNumerator": "500000000",
+        "firstFactor_numberOfPeriod": 10,
+        "secondFactor_periodFrequency": "6",
+        "thirdFactor_reductionFactor": "49750000",
+        "endingBps_sdk": 25
+      },
+      "sdkValidateConfigParameters": "accepted",
+      "program": "ACCEPTED (simulation)",
+      "programError": null,
+      "programLog": null
+    },
+    {
+      "label": "(e) reductionFactor 0 with 12 periods x 5 s",
+      "fields": {
+        "baseFeeMode": 0,
+        "cliffFeeNumerator": "500000000",
+        "firstFactor_numberOfPeriod": 10,
+        "secondFactor_periodFrequency": "6",
+        "thirdFactor_reductionFactor": "0",
+        "endingBps_sdk": 5000
+      },
+      "sdkValidateConfigParameters": "refused: Invalid pool fees",
+      "program": "REFUSED",
+      "programError": "{\"InstructionError\":[0,{\"Custom\":6034}]}",
+      "programLog": "Program log: AnchorError thrown in programs/dynamic-bonding-curve/src/base_fee/fee_scheduler.rs:80. Error Code: InvalidFeeScheduler. Error Number: 6034. Error Message: Invalid fee scheduler."
+    },
+    {
+      "label": "(e) numberOfPeriod 0 with frequency and reduction set",
+      "fields": {
+        "baseFeeMode": 0,
+        "cliffFeeNumerator": "500000000",
+        "firstFactor_numberOfPeriod": 0,
+        "secondFactor_periodFrequency": "6",
+        "thirdFactor_reductionFactor": "49000000",
+        "endingBps_sdk": 5000
+      },
+      "sdkValidateConfigParameters": "refused: Invalid pool fees",
+      "program": "REFUSED",
+      "programError": "{\"InstructionError\":[0,{\"Custom\":6034}]}",
+      "programLog": "Program log: AnchorError thrown in programs/dynamic-bonding-curve/src/base_fee/fee_scheduler.rs:80. Error Code: InvalidFeeScheduler. Error Number: 6034. Error Message: Invalid fee scheduler."
+    },
+    {
+      "label": "(e) periodFrequency 0 with periods and reduction set",
+      "fields": {
+        "baseFeeMode": 0,
+        "cliffFeeNumerator": "500000000",
+        "firstFactor_numberOfPeriod": 10,
+        "secondFactor_periodFrequency": "0",
+        "thirdFactor_reductionFactor": "49000000",
+        "endingBps_sdk": 5000
+      },
+      "sdkValidateConfigParameters": "refused: Invalid pool fees",
+      "program": "REFUSED",
+      "programError": "{\"InstructionError\":[0,{\"Custom\":6034}]}",
+      "programLog": "Program log: AnchorError thrown in programs/dynamic-bonding-curve/src/base_fee/fee_scheduler.rs:80. Error Code: InvalidFeeScheduler. Error Number: 6034. Error Message: Invalid fee scheduler."
+    },
+    {
+      "label": "exponential 50% -> 1%, 12 x 5 s (as the SDK builds it)",
+      "fields": {
+        "baseFeeMode": 1,
+        "cliffFeeNumerator": "500000000",
+        "firstFactor_numberOfPeriod": 10,
+        "secondFactor_periodFrequency": "6",
+        "thirdFactor_reductionFactor": "3237",
+        "endingBps_sdk": 100.08382125196461
+      },
+      "sdkValidateConfigParameters": "accepted",
+      "program": "ACCEPTED (simulation)",
+      "programError": null,
+      "programLog": null
+    }
+  ],
+  "pool": {
+    "id": "EAanMbLHi6bwrim3vN8QHAVZu38ztjSu2aphxXmDAmtT",
+    "baseMint": "7WjmgZFojymXwrzcVsoN8MMkhfs5fDkSy4cZgxMTdo2P",
+    "launchSig": "3LHBo2Utk5PShXS1hiPUXZrHcqvwZ5zSgDM7PG5mpK36uFSSGa4U5bBNbXR9JsGXkbbcjtnhBvJnjTmn4Gt9xkk6",
+    "activationPoint": 1791164102
+  },
+  "buys": [
+    {
+      "label": "(a) first buy inside the launch tx",
+      "amount": "50000000",
+      "sig": "3LHBo2Utk5PShXS1hiPUXZrHcqvwZ5zSgDM7PG5mpK36uFSSGa4U5bBNbXR9JsGXkbbcjtnhBvJnjTmn4Gt9xkk6",
+      "slot": 507565474,
+      "blockTime": 1791164103,
+      "activationPoint": 1791164102,
+      "elapsedS": 1,
+      "period": 0,
+      "quote": null,
+      "feeObserved": "500000",
+      "feeExpectedAtLanding": "25000000",
+      "feeNumeratorAtLanding": "500000000",
+      "feePercentAtLanding": "50.0000000%",
+      "numeratorConfirmed": false,
+      "countersAfter": {
+        "partner": "400000",
+        "creator": "0",
+        "protocol": "100000"
+      }
+    },
+    {
+      "label": "(a) buy right after launch",
+      "amount": "30000000",
+      "sig": "5ZN9U5i38tm6HXV2NpfbeDVGLy7jPdXyquobCPQsbrAw5EbqqRnqKYi1rqEVA85aGv1dSrutUQyLYNPfMhn46fCN",
+      "slot": 507565492,
+      "blockTime": 1791164107,
+      "activationPoint": 1791164102,
+      "elapsedS": 5,
+      "period": 0,
+      "quote": {
+        "atPoint": 1791164104,
+        "elapsedS": 2,
+        "feeQuoted": "15000000",
+        "feeNumeratorAtQuote": "500000000"
+      },
+      "feeObserved": "15000000",
+      "feeExpectedAtLanding": "15000000",
+      "feeNumeratorAtLanding": "500000000",
+      "feePercentAtLanding": "50.0000000%",
+      "numeratorConfirmed": true,
+      "countersAfter": {
+        "partner": "12400000",
+        "creator": "0",
+        "protocol": "3100000"
+      }
+    },
+    {
+      "label": "(c) buy in the middle of the window",
+      "amount": "30000000",
+      "sig": "2Xjb8gdEJLcVFE9JtQg7ZffEEsrTaqY4KD7gY8W6T7F9xFTyZCWxs2UDRrXeZRWJBDLfmgpcvV7SojS2NRuALncw",
+      "slot": 507565608,
+      "blockTime": 1791164134,
+      "activationPoint": 1791164102,
+      "elapsedS": 32,
+      "period": 5,
+      "quote": {
+        "atPoint": 1791164131,
+        "elapsedS": 29,
+        "feeQuoted": "9120000",
+        "feeNumeratorAtQuote": "304000000"
+      },
+      "feeObserved": "7650000",
+      "feeExpectedAtLanding": "7650000",
+      "feeNumeratorAtLanding": "255000000",
+      "feePercentAtLanding": "25.5000000%",
+      "numeratorConfirmed": true,
+      "countersAfter": {
+        "partner": "18520000",
+        "creator": "0",
+        "protocol": "4630000"
+      }
+    },
+    {
+      "label": "(b) buy after the window",
+      "amount": "100000000",
+      "sig": "4UdS7syxu6rLTxWhtTKe8tV4fypRiuZDFzDouV8dno8ceFSqjPs46zA7eJCyThRqBUmNZZX1MdHhbk8sq1VkxmTk",
+      "slot": 507565753,
+      "blockTime": 1791164168,
+      "activationPoint": 1791164102,
+      "elapsedS": 66,
+      "period": 10,
+      "quote": {
+        "atPoint": 1791164165,
+        "elapsedS": 63,
+        "feeQuoted": "1000000",
+        "feeNumeratorAtQuote": "10000000"
+      },
+      "feeObserved": "1000000",
+      "feeExpectedAtLanding": "1000000",
+      "feeNumeratorAtLanding": "10000000",
+      "feePercentAtLanding": "1.0000000%",
+      "numeratorConfirmed": true,
+      "countersAfter": {
+        "partner": "19320000",
+        "creator": "0",
+        "protocol": "4830000"
+      }
+    },
+    {
+      "label": "(b) buy well after the window",
+      "amount": "100000000",
+      "sig": "YECzHmZq75QTwPmt5u1rX2nNGHcu4WYxGxGLbQUwTfrmTJ9nUqWrZumbjEqE6NnTssupNWDnQMgShjakqT3m3JZ",
+      "slot": 507565912,
+      "blockTime": 1791164205,
+      "activationPoint": 1791164102,
+      "elapsedS": 103,
+      "period": 10,
+      "quote": {
+        "atPoint": 1791164203,
+        "elapsedS": 101,
+        "feeQuoted": "1000000",
+        "feeNumeratorAtQuote": "10000000"
+      },
+      "feeObserved": "1000000",
+      "feeExpectedAtLanding": "1000000",
+      "feeNumeratorAtLanding": "10000000",
+      "feePercentAtLanding": "1.0000000%",
+      "numeratorConfirmed": true,
+      "countersAfter": {
+        "partner": "20120000",
+        "creator": "0",
+        "protocol": "5030000"
+      }
+    }
+  ],
+  "partnerClaim": {
+    "sig": "2K6CktWBG9t6n8191idZv2uzboKHNTaHv7fY5h6pLHvLVog9tfYNBJg5CGxLnuAExE6nKgdbQG3Xqsa3uJzvpv5g",
+    "partnerCounterBefore": "20120000",
+    "received": "20120000",
+    "equal": true
+  },
+  "lamportsSpent": 18271720,
+  "finishedAt": "2026-10-05T01:36:53.335Z"
+}

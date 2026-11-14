@@ -18,10 +18,11 @@
   import Spindle from '../components/room/Spindle.svelte'
   import PulseBoard from '../components/PulseBoard.svelte'
   import NextPayout from '../components/NextPayout.svelte'
+  import CoinCard from '../components/CoinCard.svelte'
   import TradesTape from '../components/TradesTape.svelte'
 
   // The Pad: the door, one screen. The till, the pot and the clock on the money rail; the market as
-  // shelves; the proof pile and the live tape. The catalog is its own page now (#/coins); the door
+  // shelves; the proof pile and the live tape. The catalog is its own page now (/coins); the door
   // sends people there. Everything refreshes every 10 s while the tab is visible.
   const POLL_MS = 10_000
   const TAPE_ROWS = 8 // eight 44px rows sit level with the three lanes beside them at 1440
@@ -37,6 +38,11 @@
   let laneFresh = $state<Coin[] | null>(null)
   let laneFilling = $state<Coin[] | null>(null)
   let laneGraduated = $state<Coin[] | null>(null)
+  // the market below the door: the pad's coins, cards first, a Cards/List switch like every other launchpad
+  const MARKET_N = 12
+  const MARKET: CoinQuery = { sort: 'mcap', limit: MARKET_N, offset: 0 }
+  let market = $state<Coin[] | null>(null)
+  let mview = $state<'grid' | 'list'>('grid')
   let stats = $state<Stats | null>(null)
   let treasury = $state<Treasury | null>(null)
   let epochs = $state<Epoch[] | null>(null)
@@ -60,6 +66,7 @@
       laneFresh = laneOf(f, FRESH)
       laneFilling = laneOf(n, FILLING)
       laneGraduated = laneOf(g, GRADUATED)
+      market = laneOf(await api.coins(MARKET), MARKET)
       err = null; pollErr = false
     } catch (e) {
       if (id !== reqId) return
@@ -165,7 +172,7 @@
 
     <aside class="d-money">
       {#if paidAll !== null && paidAll > 0n}
-        <a class="meter note onpaper" href="#/treasury">
+        <a class="meter note onpaper" href="/treasury">
           <span class="tape nt1" aria-hidden="true"></span>
           <span class="label">Paid to holders so far</span>
           <span class="m-big"><Odometer text={zec(paidAll)} delay={450} roll={firstScene} /><span class="m-unit">ZEC</span></span>
@@ -192,8 +199,8 @@
         </div>
       {/if}
       <div class="actions">
-        <a class="btn primary" href="#/coins">See every coin</a>
-        <a class="btn shd" href="#/shielded"><span class="key hatch" aria-hidden="true"></span>Get my rewards shielded</a>
+        <a class="btn primary" href="/coins">See every coin</a>
+        <a class="btn shd" href="/shielded"><span class="key hatch" aria-hidden="true"></span>Get my rewards shielded</a>
       </div>
       <!-- the pad's day, the rail's third note; the catalog below no longer repeats it -->
       {#if nCoins !== null || vol !== null}
@@ -229,7 +236,7 @@
 <!-- a connected wallet's own line: what it holds here and when the next payout runs -->
 {#if wallet.address && bag && bag.length > 0}
   <section class="wrap" aria-label="Your coins on this pad">
-    <a class="bagline panel" href="#/me?tab=holdings">
+    <a class="bagline panel" href="/me?tab=holdings">
       <span>You hold <span class="mono">{bag.length}</span> pad {bag.length === 1 ? 'coin' : 'coins'} with this wallet.</span>
       {#if treasury}<span class="muted">Next payout <NextPayout at={treasury.nextEpochAt} now={now} everyMs={treasury.cadence?.roundEveryMs ?? null} bare /></span>{/if}
       <span class="r-go">Your coins and rewards</span>
@@ -237,11 +244,34 @@
   </section>
 {/if}
 
-<!-- the pulse shelves and the live tape live on the door above; the catalog starts here -->
+<section class="wrap mkt" aria-labelledby="mkt-h">
+  <div class="mkt-head">
+    <h2 class="d-shelf-h" id="mkt-h">Coins</h2>
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" aria-pressed={mview === 'grid'} onclick={() => (mview = 'grid')}>Cards</button>
+      <button type="button" aria-pressed={mview === 'list'} onclick={() => (mview = 'list')}>List</button>
+    </div>
+    <a class="btn ghost" href="/coins">See all coins</a>
+  </div>
+  {#if market === null}
+    <div class="mgrid" aria-busy="true">{#each [0, 1, 2, 3] as i (i)}<div class="skel mk-sk"></div>{/each}</div>
+  {:else if mview === 'grid'}
+    <div class="mgrid">{#each market as c (c.mint)}<div class="mcell"><CoinCard coin={c} rate={zecUsd.rate} {now} /></div>{/each}</div>
+  {:else}
+    <div class="mlist panel" role="table" aria-label="Coins, as a list">{#each market as c (c.mint)}<CoinCard coin={c} view="list" rate={zecUsd.rate} {now} />{/each}</div>
+  {/if}
+</section>
 
-<!-- the catalog lives at #/coins; the door stays one screen -->
+<!-- the catalog lives at /coins; the door stays one screen -->
 
 <style>
+  .mkt { display: grid; gap: var(--s-4); margin-top: var(--s-6); padding-bottom: var(--s-8, 64px); }
+  .mkt-head { display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; }
+  .mkt-head .btn { margin-left: auto; }
+  .mgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: var(--s-4); }
+  .mcell { min-width: 0; display: grid; }
+  .mcell :global(.card) { max-width: 440px; width: 100%; }
+  .mk-sk { height: 240px; border-radius: var(--r-md); }
   /* ---- the door: one enamel panel, the workstation the first screen is pinned to ---- */
   .doorwrap { padding-top: var(--s-4); }
   /* the surface comes from app.css .door; this page lays its workstation grid on it */

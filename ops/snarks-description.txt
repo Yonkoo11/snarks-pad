@@ -1,0 +1,1 @@
+Official Snarks Launchpad coin. Every trade pays a 1% fee in ZEC and 10% of it is paid out to holders in rounds, nothing to claim. Paste a Zcash address once and your share arrives instead as native ZEC in your own shielded wallet. Every round is listed on snarks.fun with its transaction ids.

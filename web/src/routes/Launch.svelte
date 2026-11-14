@@ -1,9 +1,11 @@
 <script lang="ts">
+  import LaunchSwitch from '../components/LaunchSwitch.svelte'
   import { api, ApiError, onMode } from '../lib/api'
   import { toZats, feeLabel, zec, short } from '../lib/format'
   import { checkX, checkWebsite, checkTelegram, socialsPayload, lookalikeKey } from '../lib/socials'
-  import { confirmLineOfTier, feeLineOfTier, maxFirstBuy, zatsText, type FeeSplitOfTier } from '../lib/launch'
+  import { confirmLineOfTier, feeLineOfTier, maxFirstBuy, zatsText } from '../lib/launch'
   import { checkCreatorWallet, SAME_WALLET } from '../lib/creatorWallet'
+  import { parseCreatorPct, shareLine } from '../lib/creatorShare'
   import { readZecBalance } from '../lib/holding'
   import type { PadMode, Tier } from '../lib/types'
   import { wallet, friendly } from '../lib/wallet.svelte'
@@ -44,31 +46,44 @@
   let lookalikeOk = $state(false)
   $effect(() => { void lookalike; lookalikeOk = false })
   // The fee is one of the pad's tiers (contract v2.3, GET /tiers): each tier is a permanent Meteora config, so the creator picks it once at
-  // launch and it never changes. Without the menu (an older engine, or it did not answer) only the SNARKS tier exists: 1% of every trade, paid in ZEC,
-  // of which holders get 25%, the creator 20%, the team 35% and Meteora 20% (live GET /api/tiers, read 2026-11-01). The one line under the picker (lib/launch.ts feeLineOfTier) says it in the same words for a tier of the menu and for this one.
-  const FEE_PCT = 1
-  const CREATOR_PCT = 20
-  const HOLDER_PCT = 25
-  const TEAM_PCT = 35
-  const SNARKS_TIER: FeeSplitOfTier = { feeBps: FEE_PCT * 100, creatorShareBps: CREATOR_PCT * 100, holderShareBps: HOLDER_PCT * 100, teamShareBps: TEAM_PCT * 100, meteoraShareBps: (100 - CREATOR_PCT - HOLDER_PCT - TEAM_PCT) * 100 }
-  let tiers = $state<Tier[] | null | undefined>(undefined) // undefined while the menu loads, null when the engine has none
+  // launch and it never changes. When the menu does not load, Launch is held and the form offers a retry: it used to fall back to the 1% tier on its own,
+  // and a coin launched that way during an API restart on 2026-10-28 carried 1% where its creator had meant 4%. The one line under the picker (lib/launch.ts feeLineOfTier) says the tier's fee.
+  let tiers = $state<Tier[] | null | undefined>(undefined) // undefined while the menu loads, null when it could not be loaded
   let quoteMint = $state<string | null>(null) // the token every coin of this pad is paired with, from the same answer (v2.7)
   let feeTier = $state(100)
   let understood = $state(false) // the 10% tier asks for a second confirmation
-  $effect(() => { api.tiers().then((r) => { tiers = r.tiers; quoteMint = r.quoteMint ?? null }, () => (tiers = null)) })
+  const loadTiers = () => {
+    tiers = undefined
+    api.tiers().then((r) => {
+      tiers = r.tiers
+      quoteMint = r.quoteMint ?? null
+      // the picked level must be one this network offers, or Launch would stay held with nothing to say why
+      const open = r.tiers.filter((t) => t.available)
+      if (!open.some((t) => t.feeBps === feeTier) && open.length > 0) feeTier = open[0].feeBps
+    }, () => (tiers = null))
+  }
+  $effect(() => { loadTiers() })
   const tier = $derived(tiers?.find((t) => t.feeBps === feeTier) ?? null)
   // only the tiers this network has (research/COPY-AUDIT.md: a list of fee levels marked 'not created on this network yet' read as unfinished); with one, no picker
   const offered = $derived((tiers ?? []).filter((t) => t.available))
-  const feeLine = $derived(tier ? feeLineOfTier(tier) : tiers === null ? feeLineOfTier(SNARKS_TIER) : null)
+  const feeLine = $derived(tier ? feeLineOfTier(tier) : null)
   const CONFIRM_FEE_BPS = 1000
-  const tierOk = $derived(tiers === null || (!!tier && tier.available && (feeTier < CONFIRM_FEE_BPS || understood)))
+  const tierOk = $derived(!!tier && tier.available && (feeTier < CONFIRM_FEE_BPS || understood))
   // The Creator wallet (contract v2.8): the pool is handed to it in the launch transaction, so only it can claim the creator's share of the fee and the launcher never can.
   // It means something only on a tier that has a creator share; on the 1% tier (and on an engine with no menu, which has only that tier) the field is not used and its value is never
   // sent. A real, different wallet is shown back in full and needs a tick, which belongs to the address it was given for and goes when the address changes.
   let walletIn = $state('')
   let walletTick = $state(false)
   const creatorCheck = $derived(checkCreatorWallet(walletIn, wallet.address))
-  const noShare = $derived(tiers === null || (!!tier && tier.creatorShareBps === 0))
+  // The creator's share of the fee: blank keeps the tier's own (creatorShareBps is in bps of the whole fee, the 80% Meteora leaves is the base, so /80 gives the percent);
+  // a whole percent 0..100 typed here has the pad record a config for this launch (engine POST /coins/custom-config), which the creator signs once before the launch.
+  let pctIn = $state('')
+  const tierPct = $derived(tier ? tier.creatorShareBps / 80 : 0)
+  const typedPct = $derived(parseCreatorPct(pctIn))
+  const pctBad = $derived(pctIn.trim() !== '' && typedPct === null)
+  const customPct = $derived(typedPct !== null && typedPct !== tierPct ? typedPct : null)
+  const effectivePct = $derived(typedPct ?? tierPct)
+  const noShare = $derived(!tier || effectivePct === 0)
   const handover = $derived(creatorCheck.kind === 'ok' && !noShare ? creatorCheck.address : null)
   const creatorOk = $derived(noShare || (creatorCheck.kind !== 'bad' && (handover === null || walletTick)))
   $effect(() => { void walletIn; walletTick = false })
@@ -85,6 +100,7 @@
   let err = $state<string | null>(null)
   let launched = $state<string | null>(null)
   let launchedTo = $state<string | null>(null) // the Creator wallet the launch handed the pool to, for the done panel
+  let launchedBy = $state<string | null>(null) // the wallet that signed the launch, for the share link: a switch afterwards must not move the credit
   // A launch Solana took but the pad could not record yet (its engine records it within minutes), or one sent and not yet seen: the done panel says which.
   let launchNote = $state<'recording' | 'sent' | null>(null)
   let launchSig = $state<string | null>(null)
@@ -104,12 +120,13 @@
     if (busy || hold !== null) return null
     if (!tierOk) return 'Pick a fee tier above, and confirm it if it asked.'
     if (!buyOk) return 'Fix the first buy above.'
+    if (pctBad) return 'Fix the creator share above.'
     if (!creatorOk) return 'Fix the creator wallet above.'
     if (!socialsOk) return 'Fix the links above.'
     if (lookalike && !lookalikeOk) return 'Confirm the look-alike name above.'
     return null
   })
-  const ready = $derived(nameOk && symOk && buyOk && !!wallet.address && tierOk && socialsOk && creatorOk && (!lookalike || lookalikeOk) && hold === null)
+  const ready = $derived(nameOk && symOk && buyOk && !!wallet.address && tierOk && socialsOk && creatorOk && !pctBad && (!lookalike || lookalikeOk) && hold === null)
   const useMax = () => { if (maxBuy !== null && maxBuy > 0n) firstBuy = zatsText(maxBuy) }
 
   const EXPIRED = 'Your wallet approval took longer than Solana allows (about a minute), so nothing was sent and nothing was charged. Press Launch to try again.'
@@ -137,6 +154,7 @@
     if (e.code === 'tx_mismatch' || (e.code === 'bad_request' && e.field === 'tx')) return 'Your wallet returned the launch changed in a way the pad cannot accept, so nothing was sent. Press Launch again; if it happens again, tell us which wallet you use.'
     if (e.code === 'bad_image_url') return 'The pad no longer has that picture. Remove it and pick it again.'
     if (e.code === 'tier_unavailable') return 'That fee level is not available on this network yet. Pick another one.'
+    if (e.code === 'config_refused' || (e.code === 'bad_request' && (e.field === 'creatorPct' || e.field === 'configId' || e.field === 'customConfigId'))) return 'The pad could not accept that creator share. Check the number (a whole percent from 0 to 100) and try again.'
     if (e.code === 'bad_creator_wallet') return 'The pad cannot use that wallet as the Creator wallet. Check the address, or leave it blank.'
     if (e.code === 'bad_request' && e.field?.startsWith('socials')) return 'The pad could not accept one of your links. Check the Links section.'
     return `The pad refused this launch (${e.code}).`
@@ -155,7 +173,7 @@
   }
 
   /** What the page does with each outcome of the send (lib/send.ts). A launch Solana took is always shown as live, recorded or not. */
-  async function afterSend(landing: Landing, mint: string) {
+  async function afterSend(landing: Landing, mint: string, by: string) {
     if (landing.status === 'expired') { err = EXPIRED; return }
     if (landing.status === 'failed') {
       console.error('[launch] failed on chain', landing.sig, landing.err)
@@ -165,6 +183,7 @@
     busy = 'Recording the launch…'
     const recorded = await record(landing.sig, mint)
     launchedTo = handover && walletTick ? handover : null
+    launchedBy = by
     launchSig = landing.sig
     launchNote = recorded ? null : landing.status === 'confirmed' ? 'recording' : 'sent'
     launched = mint
@@ -173,29 +192,46 @@
   let linkCopied = $state(false)
   async function copyLaunchLink() {
     if (!launched) return
-    try { await navigator.clipboard.writeText(coinLink(launched, wallet.address)); linkCopied = true; setTimeout(() => (linkCopied = false), 2_000) }
+    try { await navigator.clipboard.writeText(coinLink(launched, launchedBy)); linkCopied = true; setTimeout(() => (linkCopied = false), 2_000) }
     catch { linkCopied = false }
   }
 
   async function submit(e: SubmitEvent) {
     e.preventDefault(); touched = true; err = null
     if (!ready || !wallet.address) return
+    const w = wallet.address
     try {
       busy = 'Preparing the launch…'
       const socials = socialsPayload(xIn, webIn, tgIn)
+      // A share of your own needs a fee setup made for this launch: the pad builds it, you sign and send it (about 0.006 SOL, held as rent), then the pad checks it on chain.
+      let customConfigId: string | undefined
+      if (customPct !== null) {
+        const made = await api.customConfig({ creator: w, feeTier, creatorPct: customPct })
+        busy = 'Confirm the fee setup in your wallet…'
+        const signedCfg = await wallet.signOnly(made.txBase64)
+        if (wallet.address !== w) return
+        busy = 'Creating the fee setup…'
+        const landed = await wallet.sendSigned(signedCfg)
+        if (landed.status !== 'confirmed') { err = landed.status === 'expired' ? EXPIRED : 'The fee setup did not go through, so nothing was launched. Only the network fee was spent. Try again.'; return }
+        await api.registerCustomConfig({ configId: made.configId, feeTier, creatorPct: customPct })
+        customConfigId = made.configId
+        busy = 'Preparing the launch…'
+      }
       const { tx, mint } = await api.launchTx({
-        creator: wallet.address, name: name.trim(), symbol, description: description.trim(), imageUrl,
+        creator: w, name: name.trim(), symbol, description: description.trim(), imageUrl,
         ...(buyZats && buyZats > 0n ? { initialBuyZec: buyZats.toString() } : {}),
-        ...(tiers && feeTier !== 100 ? { feeTier } : {}),
+        ...(feeTier !== 100 ? { feeTier } : {}),
+        ...(customPct !== null && customConfigId ? { creatorPct: customPct, customConfigId } : {}),
         ...(socials ? { socials } : {}),
         ...(handover && walletTick ? { creatorWallet: handover } : {}),
       })
       busy = 'Confirm in your wallet…'
       // The wallet signs first; the engine checks that copy and adds the coin's own signature (engine dbc/cosign.ts); then the page sends it.
       const signed = await wallet.signOnly(tx)
+      if (wallet.address !== w) return // switched mid-sign: never send a launch the shown wallet did not approve
       busy = 'Sending the launch…'
       const { tx: full } = await api.launchCosign(mint, signed)
-      await afterSend(await wallet.sendSigned(full), mint)
+      await afterSend(await wallet.sendSigned(full), mint, w)
     } catch (e2) {
       if (e2 instanceof ApiError && e2.field?.startsWith('socials')) linksOpen = true
       err = launchError(e2)
@@ -205,6 +241,7 @@
 
 <section class="wrap pad">
   <div class="door ldoor">
+  <LaunchSwitch active="solana" />
   <h1 class="display">Launch a coin that pays in ZEC.</h1>
 
   {#if launched}
@@ -219,8 +256,8 @@
       <p class="muted">Holders start earning ZEC from the next payout.{#if tier && tier.creatorShareBps > 0} Claim your share of the fee from the coin page with this wallet.{/if}</p>
       {#if launchedTo}<p class="muted">Creator fees go to <span class="mono" title={launchedTo}>{short(launchedTo, 6, 6)}</span>; only that wallet can claim them.</p>{/if}
       <div class="donebtns">
-        <a class="btn primary" href="#/coin/{launched}">Open ${symbol}</a>
-        <a class="btn ghost" href={xIntentUrl(symbol, coinLink(launched, wallet.address))} target="_blank" rel="noopener noreferrer">Post on X</a>
+        <a class="btn primary" href="/coin/{launched}">Open ${symbol}</a>
+        <a class="btn ghost" href={xIntentUrl(symbol, coinLink(launched, launchedBy))} target="_blank" rel="noopener noreferrer">Post on X</a>
         <button type="button" class="btn ghost" onclick={copyLaunchLink}>{linkCopied ? 'Link copied' : 'Copy link'}</button>
       </div>
     </div>
@@ -298,6 +335,9 @@
         {:else if tiers === undefined}
           <span>Trading fee on this coin</span>
           <div class="skel tiers-sk" aria-busy="true" role="status" aria-label="Loading the fee levels"></div>
+        {:else if tiers === null || offered.length === 0}
+          <span>Trading fee on this coin</span>
+          <p class="error" role="alert">The fee levels could not be loaded, so the coin cannot launch yet. <button class="btn ghost" type="button" onclick={loadTiers}>Try again</button></p>
         {:else}
           <span>Trading fee</span>
         {/if}
@@ -320,6 +360,16 @@
         {:else if buyTooBig}<small class="error"><span>That is more than the curve can take at launch. <span class="mono">{zec(maxBuy ?? 0n, 2)} ZEC</span> is the most.</span></small>
         {:else if wallet.address}<small>{balance === null ? 'Your Solana ZEC balance could not be read.' : `Your wallet holds ${zec(balance)} ZEC on Solana.`}</small>
         {:else}<small>Connect a wallet to see how much you can spend.</small>{/if}
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="creator-pct">Your share of the trading fee (%)</label>
+        <input id="creator-pct" class="input mono" inputmode="numeric" autocomplete="off" placeholder={tier ? String(tierPct) : '0'} bind:value={pctIn} aria-invalid={pctBad} aria-describedby="pct-note" />
+        <div id="pct-note" class="notewrap">
+          {#if pctBad}<small class="error">Type a whole number from 0 to 100.</small>
+          {:else}<small>{shareLine(effectivePct)}</small>
+          {#if customPct !== null}<small>A share of your own needs one extra approval in your wallet before the launch (about 0.006 SOL, held as rent).</small>{/if}{/if}
         </div>
       </div>
 
@@ -346,7 +396,7 @@
 
       {#if wallet.address}
         <div class="go">
-          <button class="btn primary block" type="submit" disabled={!!busy || hold !== null || !tierOk || !socialsOk || !creatorOk || (!!lookalike && !lookalikeOk) || !buyOk}>{busy ?? (hold === 'sending' ? 'Uploading the image…' : `Launch ${symbol ? '$' + symbol : 'coin'}`)}</button>
+          <button class="btn primary block" type="submit" disabled={!!busy || hold !== null || !tierOk || !socialsOk || !creatorOk || pctBad || (!!lookalike && !lookalikeOk) || !buyOk}>{busy ?? (hold === 'sending' ? 'Uploading the image…' : `Launch ${symbol ? '$' + symbol : 'coin'}`)}</button>
           {#if hold === 'failed'}<small class="hint">The picture did not upload. Try again or remove it, then launch.</small>
           {:else if launchProblem}<small class="hint">{launchProblem}</small>
           {:else if !shown}<small class="hint">No art yet: your coin will wear a drawn stand-in. Coins with their own art get seen.</small>{/if}
@@ -359,7 +409,7 @@
 
     <aside class="preview">
       <p class="label">Preview</p>
-      <LaunchPreview {name} {symbol} {description} imageSrc={shown} {tier} loading={tiers === undefined} />
+      <LaunchPreview {name} {symbol} {description} imageSrc={shown} {tier} loading={tiers === undefined} creatorPct={typedPct} />
     </aside>
   </div>
   {/if}
@@ -378,6 +428,7 @@
   .fee-fixed { margin: 0; color: var(--ink-2); font-size: var(--t-14); }
   .tiers { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: var(--s-2); }
   .tiers-sk { height: 248px; }
+  .fees .error .btn { flex: none; white-space: nowrap; }
   .tiers legend { font-weight: 700; font-size: var(--t-14); padding: 0; margin-bottom: var(--s-2); }
   .tier-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-2); }
   .tier { position: relative; display: grid; gap: var(--s-1); align-content: start; padding: var(--s-3); border-radius: var(--r-md); background: var(--paper-2); box-shadow: inset 0 0 0 2px var(--line); cursor: pointer; transition: box-shadow var(--d-fn) var(--ease); }

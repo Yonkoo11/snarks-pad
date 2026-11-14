@@ -1,0 +1,251 @@
+{
+  "probe": "D-3 window proof",
+  "cluster": "devnet",
+  "api": "https://snarks.fun/api",
+  "tier": 100,
+  "at": "2026-10-05T05:36:06.221Z",
+  "proved": true,
+  "runs": [
+    {
+      "attempt": 1,
+      "coin": "EQ1MUP3y5kjDKLu2BKjycaSVbKvRqGz6CTyNLUGMRpQs",
+      "pool": "65gm112GCzC3T21yoaZNYNLKAV4SjnMjmkg4G2MDuHtU",
+      "launchSig": "674exDNd5T1PiSRp41oau5fFhvfms8ipgvnoRa4QzCk3WKTiWPXBT2fpURpb4A9WqxH8ZxzorsdnMn1NPmgfGSBm",
+      "activation": 1791178481,
+      "firstBuy": {
+        "amount": "50000000",
+        "feeObserved": "500000",
+        "paidTierFee": true
+      },
+      "inWindow": {
+        "sig": "5rteTuDv5RHzVSfbC4V9V2JBNXPguGw81LUM72hGhHHG81oWRvoQycbauebA39WEA4BpTcjbKgTpEoTwTcgSGSVb",
+        "amount": "30000000",
+        "landedSecond": 3,
+        "numerator": "402000000",
+        "feeObserved": "12060000",
+        "feeExpected": "12060000",
+        "confirmed": true,
+        "quotedFeeZec": "17940000"
+      },
+      "samples": [
+        {
+          "clockBefore": 1791178483,
+          "clockAfter": 1791178484,
+          "feeNowBps": 4020,
+          "windowSecondsLeft": 2,
+          "ok": true
+        },
+        {
+          "clockBefore": 1791178485,
+          "clockAfter": 1791178485,
+          "feeNowBps": 2060,
+          "windowSecondsLeft": 1,
+          "ok": true
+        },
+        {
+          "clockBefore": 1791178486,
+          "clockAfter": 1791178487,
+          "feeNowBps": 100,
+          "windowSecondsLeft": 0,
+          "ok": true
+        }
+      ],
+      "samplesAllConsistent": true,
+      "afterWindowCoin": {
+        "feeNowBps": 100,
+        "windowSecondsLeft": 0
+      },
+      "after": {
+        "sig": "3bAmC3sHr44qssCiYdTXYi5W2PNLmwEUWiMSd6SWj88fU9pemdaSaU4KuhsRWfxuMWx9ezVkpJJvWmg6BbMouqnR",
+        "amount": "100000000",
+        "landedSecond": 10,
+        "numerator": "10000000",
+        "feeObserved": "1000000",
+        "feeExpected": "1000000",
+        "confirmed": true,
+        "quotedFeeZec": "1000000"
+      },
+      "inTheWindow": true,
+      "afterWindowPaidTierFee": true
+    },
+    {
+      "attempt": 2,
+      "coin": "6xGaVS7BeGoiNkXds7ZwRQTtzZQeNuqZYhaQrdCjWqCx",
+      "pool": "DxieNqwkdfWJxDa1VbMHWNaiyUeVGuTcMHJxJMHSbheg",
+      "launchSig": "2S8q3TfMYbCMM96BxFeffrn7TpF1Ry9bKXRTS6PEAm7Aph2U9FFVYrha62wiRh1VDb85NTsetQCnDwL6Vy46EUXs",
+      "activation": 1791178505,
+      "firstBuy": {
+        "amount": "50000000",
+        "feeObserved": "500000",
+        "paidTierFee": true
+      },
+      "inWindow": {
+        "sig": "33RZ8KeBFN6xiYzWZ2WmMgVrGV2PbqBfNukzi5UpDX7t5tnv7M89X1BBkTuZUUpmrVnH15JXUuwn2pLKx7m36R6b",
+        "amount": "30000000",
+        "landedSecond": 3,
+        "numerator": "402000000",
+        "feeObserved": "12060000",
+        "feeExpected": "12060000",
+        "confirmed": true,
+        "quotedFeeZec": "17940000"
+      },
+      "samples": [
+        {
+          "clockBefore": 1791178506,
+          "clockAfter": 1791178507,
+          "feeNowBps": 5980,
+          "windowSecondsLeft": 3,
+          "ok": true
+        },
+        {
+          "clockBefore": 1791178508,
+          "clockAfter": 1791178509,
+          "feeNowBps": 4020,
+          "windowSecondsLeft": 2,
+          "ok": true
+        },
+        {
+          "clockBefore": 1791178509,
+          "clockAfter": 1791178510,
+          "feeNowBps": 100,
+          "windowSecondsLeft": 0,
+          "ok": true
+        }
+      ],
+      "samplesAllConsistent": true,
+      "afterWindowCoin": {
+        "feeNowBps": 100,
+        "windowSecondsLeft": 0
+      },
+      "after": {
+        "sig": "5n25r4RhVeAFN5Bw1btX1rPWX5VqVZY9vU3zkjwEPHVPojVyf68rYsDrVUSgMhSV4ibPDXj3FT5vbx62XxmZxqGH",
+        "amount": "100000000",
+        "landedSecond": 12,
+        "numerator": "10000000",
+        "feeObserved": "1000000",
+        "feeExpected": "1000000",
+        "confirmed": true,
+        "quotedFeeZec": "1000000"
+      },
+      "inTheWindow": true,
+      "afterWindowPaidTierFee": true
+    },
+    {
+      "attempt": 3,
+      "coin": "2HWvkuy5kMtA2Jei75qAsJ3Xo7znLmD2LNoW8gPG3Yy3",
+      "pool": "815QEpYpvqfKwFLUJooskspxYuQSPSV7ZvZDWfo8EMxT",
+      "launchSig": "52Mypt6SiQ3NtqUBz2hWwWyXQtu47uJP1EJs7vp13ZJk3nWDVTAJfxVMySbHj7Yn9J6aqEAnxT9PHndkLkJHQZ1L",
+      "activation": 1791178531,
+      "firstBuy": {
+        "amount": "50000000",
+        "feeObserved": "500000",
+        "paidTierFee": true
+      },
+      "inWindow": {
+        "sig": "2zTJH9LZ1hiSz8oYuxB8KXwgDMDnGYaPvFjspXpw8dJu3nEP8M3nCe3392oDpR4ZGY62gG1iGfMQTw6dqaZS31ug",
+        "amount": "30000000",
+        "landedSecond": 5,
+        "numerator": "10000000",
+        "feeObserved": "300000",
+        "feeExpected": "300000",
+        "confirmed": true,
+        "quotedFeeZec": "6180000"
+      },
+      "samples": [
+        {
+          "clockBefore": 1791178535,
+          "clockAfter": 1791178536,
+          "feeNowBps": 2060,
+          "windowSecondsLeft": 1,
+          "ok": true
+        },
+        {
+          "clockBefore": 1791178536,
+          "clockAfter": 1791178537,
+          "feeNowBps": 100,
+          "windowSecondsLeft": 0,
+          "ok": true
+        }
+      ],
+      "samplesAllConsistent": true,
+      "afterWindowCoin": {
+        "feeNowBps": 100,
+        "windowSecondsLeft": 0
+      },
+      "after": {
+        "sig": "23DQq9TR2ouu9nTQkjCLk77Utg4GcP7DpxuWviaHbFza2G31EuMn7JsjRqNgP8VcRSFkAXk9nDRN3miSUXJR6TGQ",
+        "amount": "100000000",
+        "landedSecond": 10,
+        "numerator": "10000000",
+        "feeObserved": "1000000",
+        "feeExpected": "1000000",
+        "confirmed": true,
+        "quotedFeeZec": "1000000"
+      },
+      "inTheWindow": false,
+      "afterWindowPaidTierFee": true
+    },
+    {
+      "attempt": 4,
+      "coin": "G2Z9qjvx72QymNK4Vqme97N2LWVBb57U59RSRvVcSrX",
+      "pool": "5pY4wTPNgBh3q4HVSTAxh42WB548uSSFp2vpweqCJoVA",
+      "launchSig": "241aHEjN3mHBV6V9D5hEaXVn5jttF8X8bzqdLog19M5bBpkcpJx12UymXTZbDdFrVffLwRKeHVW9Ff43pn8F6y2n",
+      "activation": 1791178555,
+      "firstBuy": {
+        "amount": "50000000",
+        "feeObserved": "500000",
+        "paidTierFee": true
+      },
+      "inWindow": {
+        "sig": "stx6L3p3bWHLUueXqeaQzb44ZVY7YMdKkJAFYLPjueiCNCt8DQRfuNXAJ6Pr37dRk2KN5YNqvWqHKbF6c4CQJFF",
+        "amount": "30000000",
+        "landedSecond": 3,
+        "numerator": "402000000",
+        "feeObserved": "12060000",
+        "feeExpected": "12060000",
+        "confirmed": true,
+        "quotedFeeZec": "17940000"
+      },
+      "samples": [
+        {
+          "clockBefore": 1791178556,
+          "clockAfter": 1791178557,
+          "feeNowBps": 5980,
+          "windowSecondsLeft": 3,
+          "ok": true
+        },
+        {
+          "clockBefore": 1791178558,
+          "clockAfter": 1791178559,
+          "feeNowBps": 2060,
+          "windowSecondsLeft": 1,
+          "ok": true
+        },
+        {
+          "clockBefore": 1791178560,
+          "clockAfter": 1791178560,
+          "feeNowBps": 100,
+          "windowSecondsLeft": 0,
+          "ok": true
+        }
+      ],
+      "samplesAllConsistent": true,
+      "afterWindowCoin": {
+        "feeNowBps": 100,
+        "windowSecondsLeft": 0
+      },
+      "after": {
+        "sig": "4Ku8x3H7N7LmtTrWRtziMUrdt5pzyFZ4CT6Y2PPUzesQsDC1RpKfBCBwTAvayWieg2T2BJ9ec8WwABpyfQR6Zk9Y",
+        "amount": "100000000",
+        "landedSecond": 9,
+        "numerator": "10000000",
+        "feeObserved": "1000000",
+        "feeExpected": "1000000",
+        "confirmed": true,
+        "quotedFeeZec": "1000000"
+      },
+      "inTheWindow": true,
+      "afterWindowPaidTierFee": true
+    }
+  ]
+}

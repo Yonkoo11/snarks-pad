@@ -1,17 +1,15 @@
 <script lang="ts">
   import type { CoinDetail, Epoch, PadMode, Pot, Treasury } from '../lib/types'
-  import { zec, usdOfZats, ago, countdown } from '../lib/format'
+  import { zec, usdOfZats, ago } from '../lib/format'
   import { solanaTxUrl, zcashTxUrl } from '../lib/explorer'
   import Addr from './Addr.svelte'
   import BuySim from './BuySim.svelte'
 
   // The Rewards tab: the pot the pool has accrued for this coin and the holders' part of it (contract v2.6 GET /coins/:mint/pot),
-  // the countdown, the last round that paid this coin's holders with its public ids, and the running total. `pot` is undefined
+  // when the next payout comes (unannounced, owner decision 2026-10-14), the last round that paid this coin's holders with its public ids, and the running total. `pot` is undefined
   // while loading and null on an engine without the route: those tiles are dashes, never 0.
   let { coin, pot, epochs, treasury, mode, now, rate }: { coin: CoinDetail; pot: Pot | null | undefined; epochs: Epoch[] | null; treasury: Treasury | null; mode: PadMode | null; now: number; rate: number | null } = $props()
 
-  const nextAt = $derived(pot?.nextPayoutAt !== undefined && pot !== null ? pot.nextPayoutAt : treasury ? treasury.nextEpochAt : null)
-  const nextDue = $derived(nextAt !== null && Date.parse(nextAt) - now <= 0)
   const lastRound = $derived(epochs && pot?.lastPayout ? epochs.find((e) => e.id === pot!.lastPayout!.epochId) ?? null : epochs ? epochs.find((e) => e.coinMints.includes(coin.mint)) ?? null : null)
   const paidSol = $derived(BigInt(coin.rewards.paidSolanaZec))
   const paidShd = $derived(BigInt(coin.rewards.paidShieldedZec))
@@ -24,10 +22,11 @@
   <dl class="tiles">
     <div><dt class="label">Pot so far</dt>{#if pot === undefined}<dd class="skel tile-sk" aria-busy="true"></dd>{:else}<dd class="mono v">{pot ? `${zec(pot.accruedZats)} ZEC` : '–'}</dd>{#if pot && usdOfZats(pot.accruedZats, rate)}<dd class="mono usd">{usdOfZats(pot.accruedZats, rate)}</dd>{/if}{/if}</div>
     <div><dt class="label">Of it to holders</dt>{#if pot === undefined}<dd class="skel tile-sk" aria-busy="true"></dd>{:else}<dd class="mono v">{pot ? `${zec(pot.holdersZats)} ZEC` : '–'}</dd><dd class="usd">{coin.holderShareBps / 100}% of each trade, paid in ZEC</dd>{/if}</div>
-    <div><dt class="label">Next payout</dt><dd class="v">{#if nextAt === null}<span class="muted">not scheduled yet</span>{:else if nextDue}running now{:else}in <span class="mono">{countdown(nextAt, now)}</span>{/if}</dd><dd class="usd">paid in ZEC each round</dd></div>
+    <div><dt class="label">Next payout</dt><dd class="v">Unannounced</dd><dd class="usd">about once a day, paid in ZEC</dd></div>
     <div><dt class="label">Paid so far</dt><dd class="mono v">{zec(paidSol + paidShd)} ZEC</dd><dd class="usd">over {coin.rewards.epochs} {coin.rewards.epochs === 1 ? 'round' : 'rounds'}</dd></div>
+    {#if coin.creatorClaimedZats && BigInt(coin.creatorClaimedZats) > 0n}<div><dt class="label">Claimed by the creator</dt><dd class="mono v">{zec(BigInt(coin.creatorClaimedZats))} ZEC</dd><dd class="usd">sent shielded; counts all of this wallet's coins</dd></div>{/if}
   </dl>
-  <p class="muted note">Holders are paid from this pot each round, by how much they held during the round.</p>
+  <p class="muted note">Holders are paid from this pot each round, by how much they hold when the payout runs.</p>
 
   <section class="last" aria-labelledby="last-h">
     <h3 class="h3" id="last-h">Last payout</h3>
@@ -60,7 +59,7 @@
       <div><dt><span class="key hatch" aria-hidden="true"></span>As shielded ZEC</dt><dd class="mono">{zec(paidShd)} ZEC</dd></div>
     </dl>
   </section>
-  <BuySim {coin} {now} />
+  <BuySim {coin} nextAt={treasury?.nextEpochAt ?? null} {now} />
 </div>
 
 <style>

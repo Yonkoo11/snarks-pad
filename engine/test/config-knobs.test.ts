@@ -16,9 +16,9 @@ function configValue(env: Record<string, string>, expr: string): { exitCode: num
 }
 
 describe("lens 6-1: numeric knobs read a blank as the default and refuse a typo", () => {
-  test("a blank PAD_SWAP_MAX_ZATS is the 0.5 ZEC default, not a cap of 0", () => {
-    expect(configValue({ PAD_SWAP_MAX_ZATS: "" }, "config.near1click.maxSwapZats")).toEqual({ exitCode: 0, out: "50000000" });
-    expect(configValue({ PAD_SWAP_MAX_ZATS: "  " }, "config.near1click.maxSwapZats")).toEqual({ exitCode: 0, out: "50000000" });
+  test("a blank PAD_SWAP_MAX_ZATS is the 2 ZEC default, not a cap of 0", () => {
+    expect(configValue({ PAD_SWAP_MAX_ZATS: "" }, "config.near1click.maxSwapZats")).toEqual({ exitCode: 0, out: "200000000" });
+    expect(configValue({ PAD_SWAP_MAX_ZATS: "  " }, "config.near1click.maxSwapZats")).toEqual({ exitCode: 0, out: "200000000" });
     expect(configValue({ PAD_SWAP_MAX_ZATS: "250000000" }, "config.near1click.maxSwapZats")).toEqual({ exitCode: 0, out: "250000000" });
   });
   test("a misspelt zat amount stops startup", () => {
@@ -37,7 +37,7 @@ describe("lens 6-1: numeric knobs read a blank as the default and refuse a typo"
 });
 
 describe("lens 6-4: what a mainnet process refuses or calls out at start", () => {
-  const full = { SOLANA_MAINNET_RPC: "https://rpc.example/key", ZCASH_LIGHTWALLETD: "lwd.example:443", PUBLIC_DIR: "/srv/pad/public", LAUNCHPAD_SIGNER_PATH: "/etc/pad/api-keys/launchpad-signer.json" };
+  const full = { SOLANA_MAINNET_RPC: "https://rpc.example/key", ZCASH_LIGHTWALLETD: "lwd.example:443", PUBLIC_DIR: "/srv/pad/public", LAUNCHPAD_SIGNER_PATH: "/etc/pad/api-keys/launchpad-signer.json", LAUNCH_LUT: "AddressLookupTab1e1111111111111111111111111" };
   test("a complete mainnet environment starts quietly", () => {
     expect(mainnetStartupProblems("keeper", "mainnet", full)).toEqual({ fatal: [], warnings: [] });
     expect(mainnetStartupProblems("api", "mainnet", full)).toEqual({ fatal: [], warnings: [] });
@@ -57,6 +57,11 @@ describe("lens 6-4: what a mainnet process refuses or calls out at start", () =>
     const { LAUNCHPAD_SIGNER_PATH: _a, ...rest } = full;
     expect(mainnetStartupProblems("keeper", "mainnet", rest)).toEqual({ fatal: [], warnings: [] });
     expect(mainnetStartupProblems("api", "mainnet", rest).warnings.map((w) => w.split(" ")[0])).toEqual(["LAUNCHPAD_SIGNER_PATH"]);
+  });
+  test("no launch lookup table is a warning for the API only (launches build without one, Phantom shows its warning)", () => {
+    const { LAUNCH_LUT: _a, ...rest } = full;
+    expect(mainnetStartupProblems("keeper", "mainnet", rest)).toEqual({ fatal: [], warnings: [] });
+    expect(mainnetStartupProblems("api", "mainnet", rest).warnings.map((w) => w.split(" ")[0])).toEqual(["LAUNCH_LUT"]);
   });
   test("devnet and local are not checked", () => {
     expect(mainnetStartupProblems("keeper", "devnet", {})).toEqual({ fatal: [], warnings: [] });

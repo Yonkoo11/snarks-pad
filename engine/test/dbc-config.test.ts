@@ -38,14 +38,14 @@ function goodState(over: Record<string, unknown> = {}, tier?: number): PoolConfi
 describe("buildConfigParams", () => {
   const p = buildConfigParams();
 
-  test("1% pool fee after the launch window, paid in ZEC (quote token) on buys and sells, no creator cut", () => {
+  test("1% pool fee after the launch window, paid in ZEC (quote token) on buys and sells, creator share 25 (the new 1% setup)", () => {
     expect(dbc.feeBps).toBe(100);
     // the launch window (CONFIG-REVIEW-TIERS section 5): 99% of the 1e9 denominator in the first second, 5 steps of 1 s, 196,000,000 off each: 10,000,000 = 1% at second 5
     expect(new BN(p.poolFees.baseFee.cliffFeeNumerator).toString()).toBe("990000000");
     expect([p.poolFees.baseFee.firstFactor, new BN(p.poolFees.baseFee.secondFactor).toString(), new BN(p.poolFees.baseFee.thirdFactor).toString()]).toEqual([5, "1", "196000000"]);
     expect(feeAfterWindow(p.poolFees.baseFee as unknown as Record<string, unknown>).toString()).toBe("10000000");
     expect(p.collectFeeMode).toBe(CollectFeeMode.QuoteToken);
-    expect(p.creatorTradingFeePercentage).toBe(0);
+    expect(p.creatorTradingFeePercentage).toBe(25); // the new 1% setup; the first one (SNARKS) was made with 0
   });
 
   test("Token-2022 base with an immutable token-update authority and no pool creation fee for coin #1", () => {

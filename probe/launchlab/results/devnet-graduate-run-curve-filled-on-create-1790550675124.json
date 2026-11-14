@@ -1,0 +1,33 @@
+{
+  "cluster": "devnet",
+  "program": "DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6",
+  "config": "7ZR4zD7PYfY2XxoG1Gxcy2EgEeGYrpxrwzPuwdUBssEt",
+  "payer": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+  "txs": {
+    "createLaunchpad_0": "wbLvaJgmEi5NrBoyMnQSFGSBCotmkjJz2by9mrEAjxKqF7DYpvtRVUW7QnFzWmuGJoQuN2i3P8xWJLo82gzV3WP"
+  },
+  "quote": {
+    "mint": "So11111111111111111111111111111111111111112",
+    "decimals": 9,
+    "requires_platform_auth": 0
+  },
+  "platform_existing": {
+    "platformId": "7abNX1tqK2H6Vhr9Ep6d7qzuCgMoViiDn1hThYFsJuiR",
+    "transferFeeExtensionAuth": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+    "feeRate": "1000"
+  },
+  "mintA": "DHVEGTKcHBSNcssBxwAPnuxCkx3r4tdz9kVtoDxVnHNV",
+  "created": {
+    "txIds": [
+      "wbLvaJgmEi5NrBoyMnQSFGSBCotmkjJz2by9mrEAjxKqF7DYpvtRVUW7QnFzWmuGJoQuN2i3P8xWJLo82gzV3WP"
+    ],
+    "poolId": "B1BZgrsZZpNteBp88mAYeSJy76VvsoAFfD8KnhEwBnZ4"
+  },
+  "mintA_transfer_fee_config": {
+    "transferFeeConfigAuthority": "5xqNaZXX5eUi4p5HU4oz9i5QnwRNT2y6oN7yyn4qENeq",
+    "withdrawWithheldAuthority": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+    "bps": 100,
+    "launchlabAuthPda": "5xqNaZXX5eUi4p5HU4oz9i5QnwRNT2y6oN7yyn4qENeq"
+  },
+  "error": "[object Object]"
+}

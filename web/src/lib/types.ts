@@ -27,6 +27,7 @@ export interface Coin {
   marketCapZec?: string
   poolId: string
   rewards: CoinRewards // this coin's own paid-to-holders (never a pad-wide total)
+  creatorClaimedZats?: string // coin page only: what the creator wallet has claimed to shielded, all its coins together; absent on a list or an older engine
   // v2.5 docs/API.md "Explore"): optional, so a v2.4 engine still typechecks; the UI shows a dash for an absent one.
   // A v2.5 engine sends all five. Volume, trades and the price change count only the trades the ENGINE recorded (the web's own trade-confirm), not the pool's total.
   volume24hZats?: string // ZEC of the recorded trades of the last 24 hours, zats: a buy's is what was paid (fee included), a sell's what was received
@@ -136,6 +137,10 @@ export interface PadPot {
   nextPayoutAt: string | null
   asOf: string
 }
+
+/** GET /coins/:mint/checks: six pass/fail checks worked out from the chain alone (engine/src/checks/coinChecks.ts). */
+export interface SafetyCheck { id: string; label: string; status: 'pass' | 'fail'; detail: string }
+export interface Checks { mint: string; allPass: boolean; checks: SafetyCheck[]; notes: string[]; limits: string[] }
 
 /** GET /coins/:mint/fixed: what nobody can change about this coin, each value with the account it was read from (`source`; null = one of the engine's own settings). */
 export interface Fixed {
@@ -381,6 +386,9 @@ export interface LaunchInput {
   socials?: Socials // v2.7: the links that passed lib/socials.ts, as https URLs
   // v2.8: a wallet that receives the creator's share of the fee. The launch transaction hands the pool to it, so only it can claim, and the launcher never can. Only a wallet that passed lib/creatorWallet.ts, different from the launcher's, on a tier with a creator share, and ticked by the creator.
   creatorWallet?: string
+  // a creator-typed share of the fee (whole percent 0..100) and the per-launch config recorded for it (POST /coins/custom-config, then /register); sent together or not at all
+  creatorPct?: number
+  customConfigId?: string
 }
 
 /** POST /uploads (v2.7): where the stored copy of a picked picture is, and its size after the engine fitted it inside 1000 x 1000. */

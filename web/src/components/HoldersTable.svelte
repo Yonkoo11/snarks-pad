@@ -16,9 +16,9 @@
   let view = $state<Holders | null | undefined>(undefined) // undefined loading, null = this engine has no holder list
   let err = $state(false)
   let shape = $state<'table' | 'map'>('table')
-  // the house list standard: 20 rows a page, numbered, the page in the address (#/coin/:mint?hpage=N)
+  // the house list standard: 20 rows a page, numbered, the page in the address (/coin/:mint?hpage=N)
   const PER = 20
-  let page = $state(Math.max(1, Number(new URLSearchParams(location.hash.split('?')[1] || '').get('hpage')) || 1))
+  let page = $state(Math.max(1, Number(new URLSearchParams(location.search).get('hpage')) || 1))
   const pages = $derived(view ? Math.max(1, Math.ceil(view.total / PER)) : 1)
   function goPage(p: number) {
     page = Math.min(Math.max(1, p), pages)

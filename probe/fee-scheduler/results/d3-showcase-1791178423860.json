@@ -1,0 +1,65 @@
+{
+  "probe": "D-3 showcase",
+  "cluster": "devnet",
+  "api": "https://snarks.fun/api",
+  "at": "2026-10-05T05:33:43.858Z",
+  "featured": "EU2XTAhJGDKNBbSQZ4dQ7K3nNDR3Sjkxeh5nt3ZbK3KR,3pQ4Fms4rtaDY8JCZNGkkWquVtsrnid2oaF2on77m7F8,3nUeqE3KmWdL5FVRMYWgBfHYqBfnBDmkzn1Wbqq1bZWJ",
+  "coins": {
+    "snarks": {
+      "symbol": "SNARKS",
+      "tier": 100,
+      "mint": "EU2XTAhJGDKNBbSQZ4dQ7K3nNDR3Sjkxeh5nt3ZbK3KR",
+      "poolId": "6EjV97RhNSXyjKugQahcM1XsK1uNDyujG5SYCpQy4pav",
+      "sig": "5XfWL84RigmXish44PRZAF3RVLeFBeistdjUU9XzjLLs5DcTdDYftuFTt72nbTmWBp5ktEtNgNqXo4RzRr4Cd6Sz",
+      "activation": 1791178373,
+      "imageUrl": "https://snarks.fun/i/59c2a20549e28af8a3b70612.jpg",
+      "creator": "8HThzN1hiA7anDgN4xBkWFJSv6g2nmLcK6h65zUy8Pxa",
+      "holderBuys": [
+        "JQDNocdEH7DxhAfGYpgQ8uCgS3bAGQeM1SefpqjQ48x5aMm9Aede49f4DpopwCy1Fw2LeEYaa1xXLCKpHrc9i8Z",
+        "4ex4RJY8moELEwpBttVpv5nEWMVVDJ1v9V5p5cMwBwy1DuTWfuAEqeW4NXYuVaKj8UfTqTmeiXzoG6Daaw83fRvv",
+        "4uWma4Pjx96kEcBBXHGCwHh4yENRVYXDmk83BxzRrrjLbCdFYPJAAZ26B9oSR9xZv6sVWyin5aR7j3rPdad8Yvt1",
+        "4ANTRhcaktZssyU1un81ASZXeQYfoBMhA391GzN6EARihH1mi7MMbwswMQ6YWTK5LGWyHmMXPCbSjypcWjq2T1JB"
+      ]
+    },
+    "tier2": {
+      "symbol": "TIER2",
+      "tier": 200,
+      "mint": "3pQ4Fms4rtaDY8JCZNGkkWquVtsrnid2oaF2on77m7F8",
+      "poolId": "9PsU397wswruL7obqqrUZ7qsZZidEA2ERsw5bHCbWEiD",
+      "sig": "2wos1EuAgrEU1CpaEqjFApn13hQ4SvdAJhwmS5dmhqoNMgC22VGa3bMkMghLDNs9XYTLahjZN8KBatBg1HqJiY6N",
+      "activation": 1791178394,
+      "creator": "6d4GPcXMsitJrDp3BuGd3DyyPDaJeSXZcybCsp35iQ8j",
+      "buyer": "u4DpiepVmd5ctYqNLtUcaC1JT27Q3Do5bNkirPR7cWb",
+      "checks": [
+        {
+          "label": "buy of 123456789 after the window",
+          "equal": true
+        },
+        {
+          "label": "sell of 52933515448990 raw tokens (gross 44370095 zats)",
+          "equal": true
+        }
+      ]
+    },
+    "tier6": {
+      "symbol": "TIER6",
+      "tier": 600,
+      "mint": "3nUeqE3KmWdL5FVRMYWgBfHYqBfnBDmkzn1Wbqq1bZWJ",
+      "poolId": "2PQWQszWGioWQRvib7Gd9TuQaYrQf22Qs369ecTVXk4g",
+      "sig": "2zThjF81TTtmfPrG1yySpeAZtWjK85oH4X4SQmVoTUaSDDJypU8LJa8vWxGeDwaf9jiJg7ri7xaty397YbpnpqWs",
+      "activation": 1791178410,
+      "creator": "u4DpiepVmd5ctYqNLtUcaC1JT27Q3Do5bNkirPR7cWb",
+      "buyer": "6d4GPcXMsitJrDp3BuGd3DyyPDaJeSXZcybCsp35iQ8j",
+      "checks": [
+        {
+          "label": "buy of 123456789 after the window",
+          "equal": true
+        },
+        {
+          "label": "sell of 51560316402090 raw tokens (gross 42427129 zats)",
+          "equal": true
+        }
+      ]
+    }
+  }
+}

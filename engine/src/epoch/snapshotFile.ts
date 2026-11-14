@@ -7,13 +7,14 @@
 // only as a count, a total, and one salted commitment per row. The salt is derived from a secret that stays in the
 // keeper's database, so a commitment cannot be tested against guessed amounts; the wallet owner can ask the pad for
 // the opening of their own row (signed request) and check it against the file.
+import { HOLDERS_SHARE_OF_FEE_BPS } from "../dbc/tiers";
 import { createHash, createHmac } from "node:crypto";
 
 export const SNAPSHOT_VERSION = 1;
 
 export interface SnapshotRowInput {
   wallet: string;
-  weight: bigint | null; // the least balance the holder showed across the window's samples; null for rows from before weights were stored
+  weight: bigint | null; // the holder's reward weight (its balance at claim time since owner policy 2026-10-14; before, the least across the window's samples); null for rows from before weights were stored
   shareZats: bigint;
 }
 
@@ -52,7 +53,7 @@ export interface Snapshot {
   epochId: string;
   at: string;
   network: string;
-  policy: { meteoraShareOfFeeBps: number; holdersShareOfClaimedBps: number; teamShareOfClaimedBps: number };
+  policy: { holdersShareOfFeeBps: number; meteoraShareOfFeeBps: number; holdersShareOfClaimedBps: number; teamShareOfClaimedBps: number };
   coins: SnapshotCoin[];
 }
 
@@ -99,6 +100,7 @@ export function buildSnapshot(i: SnapshotInput): Snapshot {
     at: i.at,
     network: i.network,
     policy: {
+      holdersShareOfFeeBps: HOLDERS_SHARE_OF_FEE_BPS,
       meteoraShareOfFeeBps: i.meteoraShareOfFeeBps,
       holdersShareOfClaimedBps: 10_000 - i.teamShareBps,
       teamShareOfClaimedBps: i.teamShareBps,

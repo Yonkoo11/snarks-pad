@@ -8,11 +8,11 @@
   let { coins, address, you }: { coins: WalletCoin[]; address: string; you: boolean } = $props()
   import Pager from './Pager.svelte'
   const PER = 20
-  let page = $state(Math.max(1, Number(new URLSearchParams(location.hash.split('?')[1] || '').get('lpage')) || 1))
+  let page = $state(Math.max(1, Number(new URLSearchParams(location.search).get('lpage')) || 1))
   function goPage(p: number) {
     page = Math.min(Math.max(1, p), lpages)
-    const [base, qq] = location.hash.split('?')
-    const params = new URLSearchParams(qq || '')
+    const base = location.pathname
+    const params = new URLSearchParams(location.search)
     if (page > 1) params.set('lpage', String(page)); else params.delete('lpage')
     const qs = params.toString()
     history.replaceState(null, '', qs ? `${base}?${qs}` : base)
@@ -26,7 +26,7 @@
 {#if launched.length === 0}
   <div class="state">
     <p class="muted">{you ? 'You have not launched a coin.' : 'This wallet has not launched a coin here.'}</p>
-    {#if you}<a class="btn primary" href="#/launch">Launch a coin</a>{/if}
+    {#if you}<a class="btn primary" href="/launch">Launch a coin</a>{/if}
   </div>
 {:else}
   <div class="list">

@@ -1,0 +1,74 @@
+{
+  "probe": "F-039",
+  "cluster": "devnet",
+  "startedAt": "2026-10-05T01:29:51.728Z",
+  "steps": [
+    "idl",
+    "negative"
+  ],
+  "payer": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+  "config": "4GioHb2U13AVLjy2jM3BBzKkTGnWm3c3absDG7jx1aVq",
+  "quoteMint": "8vgDTeBhT4Fqq7AcXY5v9M7DzT6tR7npN2hCwYWmgfsY",
+  "idl": {
+    "initializeVirtualPoolWithToken2022": {
+      "creator": {
+        "signer": true,
+        "writable": false
+      },
+      "payer": {
+        "signer": true,
+        "writable": true
+      }
+    },
+    "initializeVirtualPoolWithSplToken": {
+      "creator": {
+        "signer": true,
+        "writable": false
+      },
+      "payer": {
+        "signer": true,
+        "writable": true
+      }
+    },
+    "transferPoolCreator": {
+      "creator": {
+        "signer": true,
+        "writable": false
+      },
+      "newCreator": {
+        "signer": false,
+        "writable": false
+      }
+    },
+    "claimCreatorTradingFee": {
+      "creator": {
+        "signer": true,
+        "writable": false
+      }
+    }
+  },
+  "negative": {
+    "stranger": "3iyoLvzJ4voaZK1V5AodwBUo7CNs5gTJ7u5UinzenERC",
+    "n1": {
+      "metas": {
+        "creator (stranger)": {
+          "isSigner": true,
+          "isWritable": false
+        },
+        "payer": {
+          "isSigner": true,
+          "isWritable": true
+        }
+      },
+      "serializeError": "Signature verification failed. Missing signature for public key [`3iyoLvzJ4voaZK1V5AodwBUo7CNs5gTJ7u5UinzenERC`].",
+      "rpcError": "Transaction simulation failed: Transaction did not pass signature verification"
+    },
+    "n2": {
+      "ok": false,
+      "err": "{\"InstructionError\":[0,{\"Custom\":3010}]}",
+      "log": "Program log: AnchorError caused by account: creator. Error Code: AccountNotSigner. Error Number: 3010. Error Message: The given account did not sign."
+    }
+  },
+  "lamportsSpent": 0,
+  "finishedAt": "2026-10-05T01:29:55.251Z"
+}

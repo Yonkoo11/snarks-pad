@@ -1,7 +1,8 @@
 <script lang="ts">
   import { api } from '../lib/api'
   import type { FeePolicy, Tier } from '../lib/types'
-  import { sharesFromPolicy } from '../lib/fees'
+  import { sharesFromPolicy, sharesOfTier, pctOfTrade } from '../lib/fees'
+  import { feeLabel } from '../lib/format'
   import { HOW_EXAMPLE, bpsText, exampleSteps } from '../lib/window'
   import Taped from '../components/Taped.svelte'
 
@@ -10,10 +11,11 @@
   let policy = $state<FeePolicy | null | undefined>(undefined)
   const load = () => { policy = undefined; api.treasury().then((t) => (policy = t.policy), () => (policy = null)) }
   $effect(() => { load() })
-  const split = $derived(policy ? sharesFromPolicy(policy) : policy)
   // the line about higher fee levels shows only on a network that offers more than one (mainnet offers only the 1% level)
   let tiers = $state<Tier[]>([])
   $effect(() => { api.tiers().then((r) => (tiers = r.tiers ?? []), () => (tiers = [])) })
+  // the top strip shows the 1% level a new coin gets (the engine's menu row, creator share included); the policy alone is the fallback
+  const split = $derived(policy ? (tiers.find((t) => t.feeBps === 100 && t.available) ? sharesOfTier(tiers.find((t) => t.feeBps === 100 && t.available)!) : sharesFromPolicy(policy)) : policy)
   const manyTiers = $derived(tiers.filter((t) => t.available).length > 1)
   // the route's last stop carries the real count of rounds that have run
   let nRounds = $state<number | null>(null)
@@ -24,16 +26,16 @@
   <div class="door hdoor">
   <div class="top">
     <h1 class="display">How the pad works.</h1>
-    <p class="lede muted">Every coin here trades against ZEC. Every trade pays a fee, and 25% of it goes to the coin's holders each round: as Solana ZEC, or as native ZEC in your own shielded Zcash wallet if you opt in.</p>
+    <p class="lede muted">Every coin here trades against ZEC. Every trade pays a fee, and by default 25% of it goes to the coin's holders each round: as Solana ZEC, or as native ZEC in your own shielded Zcash wallet if you opt in.</p>
   </div>
 
   <!-- the whole mechanism as four stops, before any prose: a trade becomes a fee, the fee a round, the round a payout -->
   <section class="part" aria-label="The route a trade's fee takes">
     <ol class="route">
       <li class="stop s1"><span class="r-n mono" aria-hidden="true">1</span><strong>A trade</strong><span class="r-p">Someone buys or sells a coin. The trade pays its fee in ZEC.</span></li>
-      <li class="stop s2"><span class="r-n mono" aria-hidden="true">2</span><strong>The fee</strong><span class="r-p">25% of every fee belongs to the coin's holders.</span></li>
-      <li class="stop s3"><span class="r-n mono" aria-hidden="true">3</span><strong>A round</strong><span class="r-p">Every 48 hours a round claims the fees and works out each share.</span></li>
-      <li class="stop s4"><span class="r-n mono" aria-hidden="true">4</span><strong>You are paid</strong><span class="r-p">As Solana ZEC, or <em class="shd">shielded</em> into your own Zcash wallet.</span>{#if nRounds}<a class="chip r-chip" href="#/treasury">{nRounds} rounds so far</a>{/if}</li>
+      <li class="stop s2"><span class="r-n mono" aria-hidden="true">2</span><strong>The fee</strong><span class="r-p">By default, 25% of every fee belongs to the coin's holders.</span></li>
+      <li class="stop s3"><span class="r-n mono" aria-hidden="true">3</span><strong>A round</strong><span class="r-p">About once a day a round claims the fees and works out each share.</span></li>
+      <li class="stop s4"><span class="r-n mono" aria-hidden="true">4</span><strong>You are paid</strong><span class="r-p">As Solana ZEC, or <em class="shd">shielded</em> into your own Zcash wallet.</span>{#if nRounds}<a class="chip r-chip" href="/treasury">{nRounds} rounds so far</a>{/if}</li>
     </ol>
   </section>
   </div>
@@ -42,25 +44,25 @@
   <div class="colL">
   <!-- the fee split lives in one place; this page points at it instead of repeating it -->
   <section class="part">
-    <p class="pline">Where the rest of the fee goes, share by share, is on the <a href="#/treasury">Payouts page</a>, beside the rounds that prove it.{#if manyTiers}{' '}Holders get 25% of the fee at every level, so 0.25% of each trade on the 1% level up to 2.5% on the 10% level; the creator takes 40% of the fee above the 1% level.{/if}</p>
+    <p class="pline">Where the rest of the fee goes, share by share, is on the <a href="/treasury">Payouts page</a>, beside the rounds that prove it.{#if manyTiers}{' '}Holders get 25% of the fee by default, at every level, so 0.25% of each trade on the 1% level up to 2.5% on the 10% level; a creator who types a bigger share of the fee leaves holders less once it passes 68.75%, and nothing at 100%.{/if}</p>
   </section>
 
   <section class="part" aria-labelledby="why-h">
     <h2 class="h2" id="why-h">Why SNARKS pad</h2>
     <ul class="why prose">
       <li><strong>Rewards in ZEC, never in the coin.</strong> Holders are paid from the trading fee, so payouts never sell the coin's own supply. There is no transfer tax.</li>
-      <li><strong>Shielded if you want it.</strong> Rounds run every 48 hours and pay Solana ZEC. Opt in once and your share arrives instead as native ZEC in your own Zcash wallet, in one shielded transaction about once a week. Nothing to claim.</li>
+      <li><strong>Shielded if you want it.</strong> Rounds run about once a day and pay Solana ZEC. Opt in once and your share arrives instead as native ZEC in your own Zcash wallet, in one shielded transaction about once a week. Nothing to claim.</li>
       <li><strong>Fees go to a vault, not a person.</strong> The pad's share of the fees is claimed into a 2-of-3 Squads vault. No single key can move it.</li>
       <li><strong>Fixed at launch.</strong> A coin's fee on the curve, its name and its image can never change, no new coins can be minted, and its liquidity is locked for good after graduation. Every launch also carries the pad's own signature, so trading terminals can tell a SNARKS pad coin from any other.</li>
-      <li><strong>Every payout is public.</strong> The <a href="#/treasury">Payouts page</a> lists each round with its transactions.</li>
+      <li><strong>Every payout is public.</strong> The <a href="/treasury">Payouts page</a> lists each round with its transactions.</li>
     </ul>
   </section>
 
   <!-- the opt-in steps and the hidden/not-hidden lists live on the Shielded page, where you act on them -->
   <section class="part" aria-labelledby="steps-h">
     <h2 class="h2" id="steps-h">Shielded delivery</h2>
-    <p class="pline">One signature, no transaction, no fee: the <a href="#/shielded">Shielded page</a> walks the three steps and says exactly what is hidden from the public and what is not.</p>
-    <a class="btn shd" href="#/shielded"><span class="key hatch" aria-hidden="true"></span>Get my rewards shielded</a>
+    <p class="pline">One signature, no transaction, no fee: the <a href="/shielded">Shielded page</a> walks the three steps and says exactly what is hidden from the public and what is not.</p>
+    <a class="btn shd" href="/shielded"><span class="key hatch" aria-hidden="true"></span>Get my rewards shielded</a>
   </section>
 
   </div>
@@ -88,12 +90,22 @@
     <details class="fold">
     <summary><h2 class="h2" id="when-h">When holders are paid</h2></summary>
     <div class="prose">
-      <p>Every two days holders are paid their share as Solana ZEC. Holders who chose shielded delivery are paid once a week. Very small shares wait for a later payout; nothing is lost.</p>
+      <p>Holders are paid their share in rounds as Solana ZEC. Holders who chose shielded delivery are paid once a week. Very small shares wait for a later payout; nothing is lost.</p>
       <p>A shielded share is never paid publicly instead. If a round cannot swap it at a fair price, it waits for the next shielded round; switch shielded delivery off and what is waiting arrives as Solana ZEC.</p>
       <p>Fees of a coin that has no eligible holder are not claimed. Fees already held for such a coin wait 30 days for its holders, then join the next round's payout.</p>
-      <p>Your share follows the least you held at random checks during the round, so buying just before a payout earns nothing for that round.</p>
+      <p>Your share follows what you hold at the moment the payout runs. Payout times are not announced.</p>
     </div>
     </details>
+  </section>
+
+  <section class="part" aria-labelledby="trust-h">
+    <h2 class="h2" id="trust-h">Who runs this, and what you have to trust</h2>
+    <ul class="why prose">
+      <li><strong>One operator runs the payouts.</strong> A single service claims the fees, works out each holder's share and sends the payments. A program on Solana does not enforce those shares. If the operator stops, payouts wait and the fees stay in the pools.</li>
+      <li><strong>What you can check yourself.</strong> Each round publishes its holder list as a file, and that file's fingerprint (SHA-256) is written to Solana in a memo transaction. Every payment is a transaction you can open. Every shielded note carries a memo naming its round, and the <a href="/shielded">Shielded page</a> checks it. Your share is the fee your coin earned, split by what each wallet held when the payout ran.</li>
+      <li><strong>What you cannot check.</strong> You cannot see the operator's server or what runs on it. You can redo the sums from the published list, but you have to take the operator's word that the list matches who held the coin.</li>
+      <li><strong>Outside our control.</strong> Meteora can pause a graduated coin's pool or change its fee, and the shielded batch depends on NEAR 1Click. The <a href="/terms">Terms</a> and <a href="/risk">Risk</a> pages say more.</li>
+    </ul>
   </section>
 
   <section class="part story" aria-labelledby="story-h">

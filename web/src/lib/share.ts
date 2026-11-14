@@ -3,7 +3,7 @@
 import { referralLink } from './referral'
 
 export function coinLink(mint: string, wallet: string | null): string {
-  return wallet ? referralLink(mint, wallet) : `${location.origin}${location.pathname}#/coin/${mint}`
+  return wallet ? referralLink(mint, wallet) : `${location.origin}/coin/${mint}`
 }
 
 export function shareText(symbol: string): string {

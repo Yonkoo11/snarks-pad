@@ -153,7 +153,7 @@ export async function applyAccountPolicy(shares: Share[]): Promise<{ payable: Sh
   const mint = config.solana.dbc.quoteMint;
   const { resolved, skipped } = resolveDestinations(mint, shares);
   const { existing, unusable } = await readAccounts(resolved, mint);
-  const keeperFunded = db.keeperFundedAtas(resolved.map((r) => r.ata.toBase58()));
+  const keeperFunded = config.epoch.payClosedAccounts ? new Set<string>() : db.keeperFundedAtas(resolved.map((r) => r.ata.toBase58()));
   const { payable, deferred, reasons } = partitionByAccountPolicy(resolved, existing, config.epoch.newAccountMinZats, { unusable, keeperFunded });
   return {
     // `skipped` (malformed wallets) stay in the payable list so sendSolanaZecPayouts reports them with its own reason.

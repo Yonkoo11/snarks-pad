@@ -62,6 +62,10 @@ describe("an epoch with an unconfirmed claim waits", () => {
   });
 
   test("once every claim is confirmed with nothing claimed, the empty draft is discarded as before", async () => {
+    // The premise is a pad holding no money at all. The fast lane shares one database across files, and another file's open creator
+    // credits or carried shares (rightly) make a round non-empty, so start from none.
+    db.getDb().run("DELETE FROM creator_credits WHERE epochId IS NULL");
+    db.getDb().run("DELETE FROM carry");
     const epochId = draftEpoch();
     const mint = Keypair.generate().publicKey.toBase58();
     signedClaim(epochId, mint);

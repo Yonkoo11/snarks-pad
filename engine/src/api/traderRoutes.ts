@@ -15,7 +15,7 @@ import {
 } from "../tradeFeed";
 import { makeTtlMemo } from "../util/memo";
 import { STATS_MAX_AGE_MS } from "../dbc/marketStats";
-import { withinDeadline } from "../rpcGuard";
+import { asPriority, withinDeadline } from "../rpcGuard";
 import { CHAIN_ROUTE_DEADLINE_MS, CORS_HEADERS, chainRead, fail, json, launchedMint, type RequestContext } from "./common";
 import { intParam, oneOfParam, single } from "./params";
 import { ApiFail, amountField, decodeWallet, isPubkey, readJsonObject, signatureField, stringField } from "./validate";
@@ -46,7 +46,7 @@ async function quoteRoute(rawMint: string, params: URLSearchParams): Promise<Res
   const amount = amountField({ amount: single(params, "amount") ?? undefined }, "amount");
   const slippageBps = intParam(params, "slippageBps", 0, 5000, 100);
   try {
-    return json(await withinDeadline(quoteCoin(coin, side, amount, slippageBps), CHAIN_ROUTE_DEADLINE_MS));
+    return json(await withinDeadline(asPriority(() => quoteCoin(coin, side, amount, slippageBps)), CHAIN_ROUTE_DEADLINE_MS));
   } catch (err) {
     if (err instanceof QuoteUnfillableError) throw new ApiFail(400, "bad_amount", "amount");
     console.error(`[api] quote of ${coin.mint} could not read the chain: ${(err as Error)?.message ?? err}`);

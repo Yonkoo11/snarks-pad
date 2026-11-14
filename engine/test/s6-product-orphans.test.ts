@@ -44,23 +44,24 @@ function bucket(mint: string, zats: bigint, sinceAt: string): void {
 }
 
 describe("no claim without an eligible holder", () => {
-  test("a coin nobody held through its window is not claimed; the draft that skipped it moves the next window past its samples", async () => {
+  test("a coin nobody holds at the payout is not claimed; the draft that skipped it moves the next window past its samples", async () => {
     (config.epoch.snapshots as { minWindowSamples: number }).minWindowSamples = 0;
     const coin = launchedCoin();
     const holder = w();
     const t1 = Date.parse("2098-03-01T00:00:00.000Z");
     db.insertHolderSample(coin.mint, iso(t1 - 2 * 3_600_000), []); // taken before anyone bought
     db.insertHolderSample(coin.mint, iso(t1 - 3_600_000), [{ wallet: holder, balance: 100n }]);
+    let holdsNow = false; // owner policy 2026-10-14: the weight is the balance at the payout alone
     let claims = 0;
     // Other launched coins in the shared test database have no holder here, so the gate skips them; only this coin is ever claimed.
     const deps: ClaimDeps = {
       ensureConfig: async () => {},
       claimCoin: async (_e, c) => { if (c.mint !== coin.mint) throw new Error("another coin reached the claim"); claims += 1; return 1_000n; },
-      currentHolders: async (mint) => (mint === coin.mint ? [{ wallet: holder, balance: 100n }] : []),
+      currentHolders: async (mint) => (mint === coin.mint && holdsNow ? [{ wallet: holder, balance: 100n }] : []),
     };
     const e1 = draft(iso(t1));
     await claimRemainingCoins(e1, deps);
-    expect(claims).toBe(0); // the early empty sample: the holder's least balance in the window is 0, nobody is eligible
+    expect(claims).toBe(0); // nobody holds it at the payout, nobody is eligible
     expect(db.listEpochCoinHarvests(e1)).toEqual([]);
     expect(db.getOrphanedCoinProceeds(coin.mint)).toBe(0n);
     discardEmptyDraft(e1);
@@ -68,10 +69,11 @@ describe("no claim without an eligible holder", () => {
     expect(db.getMeta("claim_skipped_in_draft")).toBeNull();
 
     db.insertHolderSample(coin.mint, iso(t1 + 3_600_000), [{ wallet: holder, balance: 100n }]);
+    holdsNow = true;
     const e2 = draft(iso(t1 + 3 * 3_600_000));
     await claimRemainingCoins(e2, deps);
     expect(claims).toBe(1);
-    expect(db.combineEpochCoinShares(e2).get(holder)).toBe(125n); // the whole 1,000 claim: the team 87.5% (policy 2026-10-12), the holder the rest
+    expect(db.combineEpochCoinShares(e2).get(holder)).toBe(313n); // the whole 1,000 claim: the team 68.75% floored = 687 (policy 2026-10-31), the holder the rest
   });
 
   test("a coin with an eligible holder is claimed as before; a draft that skipped nothing and claimed nothing does not move the window", async () => {
@@ -95,6 +97,115 @@ describe("no claim without an eligible holder", () => {
     expect(claimWindowStart("2098-04-02T00:00:00.000Z")).toBe(at);
     clearFloor();
     expect(claimWindowStart("2098-04-02T00:00:00.000Z")).toBe(before);
+  });
+
+  test("a coin that claims nothing this round still pays its held bucket to the holders it has now (policy 2026-11-07)", async () => {
+    (config.epoch.snapshots as { minWindowSamples: number }).minWindowSamples = 0;
+    const coin = launchedCoin();
+    const holder = w();
+    bucket(coin.mint, 1_000n, iso(Date.now() - DAY)); // one day old: far inside the 30-day release window
+    const deps: ClaimDeps = {
+      ensureConfig: async () => {},
+      claimCoin: async (_e, c) => { if (c.mint !== coin.mint) throw new Error("another coin reached the claim"); return 0n; },
+      currentHolders: async (mint) => (mint === coin.mint ? [{ wallet: holder, balance: 7n }] : []),
+    };
+    const e = draft("2098-04-10T00:00:00.000Z");
+    await claimRemainingCoins(e, deps);
+    expect(db.getOrphanedCoinProceeds(coin.mint)).toBe(0n); // the bucket is paid out, not re-held
+    expect(db.combineEpochCoinShares(e).get(holder)).toBe(313n); // the policy split of the bucket: team 68.75% floored = 687, the holder the rest
+    const harvest = db.listEpochCoinHarvests(e).find((h) => h.mint === coin.mint);
+    expect(harvest?.soldForZatsQuote).toBe("1000");
+    expect(harvest?.teamZats).toBe("687");
+  });
+});
+
+describe("the weights are frozen when a claim starts", () => {
+  test("a wallet that buys while the claim waits for approval gets nothing; the share follows who held when the claim started", async () => {
+    (config.epoch.snapshots as { minWindowSamples: number }).minWindowSamples = 0;
+    const coin = launchedCoin();
+    const holder = w();
+    const lateBuyer = w();
+    let approved = false;
+    let holdersNow = [{ wallet: holder, balance: 100n }];
+    const deps: ClaimDeps = {
+      ensureConfig: async () => {},
+      claimCoin: async (e, c) => {
+        if (c.mint !== coin.mint) return 0n;
+        if (!approved) {
+          // what the real claim does before it waits: its progress row is durable, then the proposal waits for the owner
+          db.recordClaimSigned({ epochId: e, mint: c.mint, kind: "trading", sig: w(), rawTx: "", lastValidBlockHeight: 0, phase: "await" });
+          throw new Error("waiting for approval");
+        }
+        return 1_000n;
+      },
+      currentHolders: async (mint) => (mint === coin.mint ? holdersNow : []),
+    };
+    const e = draft("2098-05-01T00:00:00.000Z");
+    cleanups.push(() => db.getDb().query("DELETE FROM claim_progress WHERE epochId = $e").run({ $e: e }));
+    await claimRemainingCoins(e, deps);
+    expect(db.listEpochCoinHarvests(e)).toHaveLength(0);
+    // the proposal is public: someone buys a large bag and the first holder sells half before the claim completes
+    holdersNow = [{ wallet: holder, balance: 50n }, { wallet: lateBuyer, balance: 10_000n }];
+    approved = true;
+    await claimRemainingCoins(e, deps);
+    const shares = db.combineEpochCoinShares(e);
+    expect(shares.get(lateBuyer)).toBeUndefined();
+    expect((shares.get(holder) ?? 0n) > 0n).toBe(true);
+    expect(db.getMeta(`claim_weights:${e}:${coin.mint}`)).toBeNull(); // cleared once recorded
+  });
+
+  test("a proposal that was rejected or expired does not re-take the list: the replacement claim pays the list taken before the first", async () => {
+    (config.epoch.snapshots as { minWindowSamples: number }).minWindowSamples = 0;
+    const coin = launchedCoin();
+    const holder = w();
+    const lateBuyer = w();
+    let step = 0;
+    let holdersNow = [{ wallet: holder, balance: 100n }];
+    const deps: ClaimDeps = {
+      ensureConfig: async () => {},
+      claimCoin: async (e, c) => {
+        if (c.mint !== coin.mint) return 0n;
+        step += 1;
+        if (step === 1) {
+          // the proposal goes on chain, then is rejected: the engine forgets the row so a fresh one can be built
+          db.recordClaimSigned({ epochId: e, mint: c.mint, kind: "trading", sig: w(), rawTx: "", lastValidBlockHeight: 0, phase: "await" });
+          db.clearUnlandedClaim(e, c.mint, "trading");
+          throw new Error("proposal rejected");
+        }
+        return 1_000n;
+      },
+      currentHolders: async (mint) => (mint === coin.mint ? holdersNow : []),
+    };
+    const e = draft("2098-06-01T00:00:00.000Z");
+    cleanups.push(() => db.getDb().query("DELETE FROM claim_progress WHERE epochId = $e").run({ $e: e }));
+    await claimRemainingCoins(e, deps);
+    holdersNow = [{ wallet: holder, balance: 100n }, { wallet: lateBuyer, balance: 10_000n }];
+    await claimRemainingCoins(e, deps);
+    const shares = db.combineEpochCoinShares(e);
+    expect(shares.get(lateBuyer)).toBeUndefined();
+    expect((shares.get(holder) ?? 0n) > 0n).toBe(true);
+  });
+
+  test("a claim started before the freeze existed falls back to the least balance across the window and now: a buy after its proposal earns nothing", async () => {
+    (config.epoch.snapshots as { minWindowSamples: number }).minWindowSamples = 0;
+    const coin = launchedCoin();
+    const holder = w();
+    const lateBuyer = w();
+    const at = "2098-07-01T00:00:00.000Z";
+    const e = draft(at);
+    cleanups.push(() => db.getDb().query("DELETE FROM claim_progress WHERE epochId = $e").run({ $e: e }));
+    db.insertHolderSample(coin.mint, "2098-06-30T12:00:00.000Z", [{ wallet: holder, balance: 100n }]);
+    // what an older engine left: a claim in progress and no frozen list
+    db.recordClaimSigned({ epochId: e, mint: coin.mint, kind: "trading", sig: w(), rawTx: "", lastValidBlockHeight: 0, phase: "await" });
+    const deps: ClaimDeps = {
+      ensureConfig: async () => {},
+      claimCoin: async (_e, c) => (c.mint === coin.mint ? 1_000n : 0n),
+      currentHolders: async (mint) => (mint === coin.mint ? [{ wallet: holder, balance: 100n }, { wallet: lateBuyer, balance: 10_000n }] : []),
+    };
+    await claimRemainingCoins(e, deps);
+    const shares = db.combineEpochCoinShares(e);
+    expect(shares.get(lateBuyer)).toBeUndefined();
+    expect((shares.get(holder) ?? 0n) > 0n).toBe(true);
   });
 });
 

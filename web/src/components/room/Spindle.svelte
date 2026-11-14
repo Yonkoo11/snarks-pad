@@ -68,7 +68,7 @@
         {#if i < stack.length - 1}
           <span class="slip under" use:drop={{ i, n: stack.length, r: p.r }} style:transform="rotate({p.r}deg)" style:--x="{p.x}px" style:--y="{p.y}px" aria-hidden="true"></span>
         {:else}
-          <a class="slip topslip" href="#/treasury" use:drop={{ i, n: stack.length, r: p.r }} style:transform="rotate({p.r}deg)">
+          <a class="slip topslip" href="/treasury" use:drop={{ i, n: stack.length, r: p.r }} style:transform="rotate({p.r}deg)">
             <span class="tape ta" aria-hidden="true"></span>
             <span class="tape tb" aria-hidden="true"></span>
             <span class="s-head"><span class="rnd">Round #{numberOf(e.id)}</span><span class="muted s-ago">{ago(e.at, now)}</span>{#if newSince}<span class="chip">New since your last visit</span>{/if}</span>

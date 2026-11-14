@@ -19,7 +19,7 @@ import { getConnection, getDbcClient } from "../solana";
 import * as db from "../db";
 import type { DbcConfigRow } from "../db";
 import { KEEPER_PUBKEY_META } from "../holders";
-import { DEFAULT_TIER_BPS, REVIEWED_MULTISIG, REVIEWED_WINDOW, reviewedTier, windowScheduleOf, type ReviewedTier } from "./reviewed";
+import { DEFAULT_TIER_BPS, REVIEWED_MULTISIG, REVIEWED_WINDOW, acceptedCreatorPercentages, customTier, legacyCreatorPercentage, reviewedTier, windowScheduleOf, type ReviewedTier } from "./reviewed";
 
 const { dbc } = config.solana;
 
@@ -53,8 +53,8 @@ export function assertWindowExact(feeBps: number, params: ConfigParameters): voi
 }
 
 /** The exact curve + launch window + fee + migration parameters of the config of tier `tierBps` (default: SNARKS 1%). Pure: no chain access. */
-export function buildConfigParams(tierBps: number = DEFAULT_TIER_BPS): ConfigParameters {
-  const tier = requireTier(tierBps);
+export function buildConfigParams(tierBps: number = DEFAULT_TIER_BPS, typedCreatorPct?: number): ConfigParameters {
+  const tier = typedCreatorPct === undefined ? requireTier(tierBps) : (requireTier(tierBps), customTier(tierBps, typedCreatorPct));
   const feeBps = curveFeeBps(tierBps);
   const window = windowScheduleOf(feeBps);
   const params = buildCurveWithMarketCap({
@@ -74,7 +74,7 @@ export function buildConfigParams(tierBps: number = DEFAULT_TIER_BPS): ConfigPar
       },
       dynamicFeeEnabled: false,
       collectFeeMode: CollectFeeMode.QuoteToken, // fees accrue in ZEC on buys AND sells
-      creatorTradingFeePercentage: tier.creatorFeePercentage, // 0 on SNARKS: holders take it all; a share of the fee left after Meteora's 20% on the other tiers
+      creatorTradingFeePercentage: tier.creatorFeePercentage, // a whole-percent share of the fee left after Meteora's 20% (25 on the new 1% setup; the first 1% setup, SNARKS, has 0)
       poolCreationFee: 0,
       enableFirstSwapWithMinFee: REVIEWED_WINDOW.firstSwapWithMinFee, // the launcher's own first buy, inside the launch transaction, pays the tier's fee
     },
@@ -119,7 +119,7 @@ export function feeAfterWindow(base: Rec): BN {
   }
 }
 
-function checkFees(s: Rec, p: ConfigParameters, tierBps: number, expect: Expect): void {
+function checkFees(s: Rec, p: ConfigParameters, tierBps: number, expect: Expect, creatorPcts: number[]): void {
   const fees = s.poolFees as Rec;
   const base = fees.baseFee as Rec;
   const pb = p.poolFees.baseFee as unknown as Rec;
@@ -136,7 +136,9 @@ function checkFees(s: Rec, p: ConfigParameters, tierBps: number, expect: Expect)
   expect("fee after the launch window, numerator (exact, no rounding left over)", ends.toString(), windowScheduleOf(wantBps).endNumerator.toString());
   expect("dynamic fee initialized (must be off)", (fees.dynamicFee as Rec | undefined)?.initialized ?? 0, p.poolFees.dynamicFee ? 1 : 0);
   expect("collect fee mode (0 = quote token)", s.collectFeeMode, CollectFeeMode.QuoteToken);
-  expect("creator trading fee percentage", s.creatorTradingFeePercentage, requireTier(tierBps).creatorFeePercentage);
+  // a config is permanent: one made before 2026-11-01 keeps its creator share, so a caller verifying an existing config names the values it may carry
+  const creatorPct = Number(s.creatorTradingFeePercentage);
+  expect("creator trading fee percentage", creatorPct, creatorPcts.includes(creatorPct) ? creatorPct : creatorPcts.join(" or "));
   expect("first swap with min fee (1 = the launcher's own first buy pays the tier fee)", Number(s.enableFirstSwapWithMinFee), Number(p.enableFirstSwapWithMinFee));
   expect("pool creation fee", String(s.poolCreationFee), "0");
 }
@@ -155,8 +157,7 @@ function checkMigration(s: Rec, p: ConfigParameters, tierBps: number, expect: Ex
   expect("migrated compounding fee bps", s.migratedCompoundingFeeBps, p.compoundingFeeBps);
 }
 
-function checkLiquidity(s: Rec, p: ConfigParameters, tierBps: number, expect: Expect): void {
-  const tier = requireTier(tierBps);
+function checkLiquidity(s: Rec, p: ConfigParameters, tier: ReviewedTier, expect: Expect): void {
   expect("partner permanently locked LP percentage", s.partnerPermanentLockedLiquidityPercentage, tier.partnerLockedLpPercentage);
   expect("creator permanently locked LP percentage (reviewed)", s.creatorPermanentLockedLiquidityPercentage, tier.creatorLockedLpPercentage);
   expect("partner unlocked LP percentage", s.partnerLiquidityPercentage, p.partnerLiquidityPercentage);
@@ -201,8 +202,10 @@ function checkTokenAndCurve(s: Rec, p: ConfigParameters, expect: Expect): void {
  * `tierBps` names the reviewed tier the config must be (default: the SNARKS 1% config), so a 2% config is a mismatch against
  * the 1% spec and the reverse: a config is accepted only for the tier it is asked about.
  */
-export function verifyConfigState(state: PoolConfig, feeClaimer: PublicKey, tierBps: number = DEFAULT_TIER_BPS): string[] {
-  const p = buildConfigParams(tierBps);
+export function verifyConfigState(state: PoolConfig, feeClaimer: PublicKey, tierBps: number = DEFAULT_TIER_BPS, creatorPcts?: number[], typedCreatorPct?: number): string[] {
+  const spec = typedCreatorPct === undefined ? requireTier(tierBps) : customTier(tierBps, typedCreatorPct);
+  creatorPcts ??= [spec.creatorFeePercentage];
+  const p = buildConfigParams(tierBps, typedCreatorPct);
   const problems: string[] = [];
   const expect: Expect = (label, got, want) => {
     if (String(got) !== String(want)) problems.push(`${label}: on chain ${String(got)}, required ${String(want)}`);
@@ -211,9 +214,9 @@ export function verifyConfigState(state: PoolConfig, feeClaimer: PublicKey, tier
   expect("fee claimer", state.feeClaimer.toBase58(), feeClaimer.toBase58());
   expect("leftover receiver (permanent too; must be the fee claimer so a keeper rotation strands nothing)", state.leftoverReceiver.toBase58(), feeClaimer.toBase58());
   const s = state as unknown as Rec;
-  checkFees(s, p, tierBps, expect);
+  checkFees(s, p, tierBps, expect, creatorPcts);
   checkMigration(s, p, tierBps, expect);
-  checkLiquidity(s, p, tierBps, expect);
+  checkLiquidity(s, p, spec, expect);
   checkTokenAndCurve(s, p, expect);
   return problems;
 }
@@ -229,8 +232,13 @@ export function rowFromState(configId: PublicKey, state: PoolConfig): DbcConfigR
     dammConfig: (DAMM_V2_MIGRATION_FEE_ADDRESS[state.migrationFeeOption] ?? dbc.dammConfig).toBase58(),
     poolCreationFeeLamports: state.poolCreationFee.toString(),
     createdAt: new Date().toISOString(),
+    creatorFeePercentage: Number(state.creatorTradingFeePercentage),
+    custom: 0,
   };
 }
+
+/** sha256("account:PoolConfig")[0..8], the Anchor account tag of a plain DBC pool config. */
+export const POOL_CONFIG_DISCRIMINATOR = Buffer.from([26, 108, 14, 123, 116, 230, 129, 43]);
 
 export type ConfigCheck = { ok: true; row: DbcConfigRow } | { ok: false; problems: string[] };
 
@@ -240,13 +248,15 @@ export type ConfigCheck = { ok: true; row: DbcConfigRow } | { ok: false; problem
  * that it does (a validator reset or a different cluster leaves the row behind). RPC
  * errors propagate: an unreachable node is not a missing config.
  */
-export async function checkConfigOnChain(configId: PublicKey, expectedClaimer: PublicKey, tierBps: number = DEFAULT_TIER_BPS): Promise<ConfigCheck> {
+export async function checkConfigOnChain(configId: PublicKey, expectedClaimer: PublicKey, tierBps: number = DEFAULT_TIER_BPS, creatorPcts?: number[], typedCreatorPct?: number): Promise<ConfigCheck> {
   const info = await getConnection().getAccountInfo(configId, "confirmed");
   if (!info) return { ok: false, problems: [`not found on ${config.mode}`] };
   if (!info.owner.equals(dbc.programId)) return { ok: false, problems: [`owner ${info.owner.toBase58()} is not the DBC program ${dbc.programId.toBase58()}`] };
+  // The SDK also reads the transfer-hook variant of a config and drops its hook program: only the plain PoolConfig account type is accepted.
+  if (!Buffer.from(info.data.subarray(0, 8)).equals(POOL_CONFIG_DISCRIMINATOR)) return { ok: false, problems: ["not a plain DBC pool config account (wrong account type)"] };
   const state = await getDbcClient().state.getPoolConfig(configId);
   if (!state) return { ok: false, problems: ["not a DBC pool config account"] };
-  const problems = verifyConfigState(state, expectedClaimer, tierBps);
+  const problems = verifyConfigState(state, expectedClaimer, tierBps, creatorPcts, typedCreatorPct);
   return problems.length > 0 ? { ok: false, problems } : { ok: true, row: rowFromState(configId, state) };
 }
 
@@ -261,6 +271,11 @@ export function configRefusal(configId: string, problems: string[]): Error {
  * The tier a recorded config belongs to. A row's fee is the tier's id (the row is made from the chain's own fee after the launch window); a fee that is
  * not on the menu can only be the default config built with an env override outside mainnet (src/config.ts), so it is the default tier.
  */
+/** The `creator_trading_fee_percentage` a recorded config was made with: what its row says, else the older setup's value (rows made before 2026-11-01 carry none). */
+export function recordedCreatorPercentage(row: Pick<DbcConfigRow, "feeBps" | "creatorFeePercentage">): number {
+  return row.creatorFeePercentage ?? legacyCreatorPercentage(tierOfRow(row));
+}
+
 export function tierOfRow(row: Pick<DbcConfigRow, "feeBps">): number {
   return reviewedTier(row.feeBps) ? row.feeBps : DEFAULT_TIER_BPS;
 }
@@ -270,12 +285,12 @@ export function tierOfRow(row: Pick<DbcConfigRow, "feeBps">): number {
  * not recorded is not in the map (and so is not launched on): the DB row is written only after the full-field check passed.
  */
 export function configTierMap(): Map<string, number> {
-  return new Map(db.listDbcConfigs().map((r) => [r.configId, tierOfRow(r)]));
+  return new Map(db.listDbcConfigs().filter((r) => !r.custom).map((r) => [r.configId, tierOfRow(r)]));
 }
 
 /** The newest recorded config of a tier, or null. */
 export function latestConfigForTier(tierBps: number): DbcConfigRow | null {
-  return db.listDbcConfigs().find((r) => tierOfRow(r) === tierBps) ?? null;
+  return db.listDbcConfigs().find((r) => !r.custom && tierOfRow(r) === tierBps) ?? null;
 }
 
 /**
@@ -295,14 +310,16 @@ export function expectedFeeClaimer(): PublicKey | null {
  * cluster) or that no longer matches the row's own fee claimer and the spec of its tier.
  */
 export async function verifyRecordedConfig(recorded: DbcConfigRow): Promise<DbcConfigRow> {
-  const check = await checkConfigOnChain(new PublicKey(recorded.configId), new PublicKey(recorded.feeClaimer), tierOfRow(recorded));
+  const tier = tierOfRow(recorded);
+  const pct = recordedCreatorPercentage(recorded);
+  const check = await checkConfigOnChain(new PublicKey(recorded.configId), new PublicKey(recorded.feeClaimer), tier, [pct], recorded.custom ? pct : undefined);
   if (!check.ok) throw configRefusal(recorded.configId, check.problems);
   return recorded;
 }
 
 /** Reads a config off the chain and refuses it unless it matches this pad's spec of tier `tierBps` for `expectedClaimer`. */
-export async function readAndVerifyConfig(configId: PublicKey, expectedClaimer: PublicKey, tierBps: number = DEFAULT_TIER_BPS): Promise<DbcConfigRow> {
-  const check = await checkConfigOnChain(configId, expectedClaimer, tierBps);
+export async function readAndVerifyConfig(configId: PublicKey, expectedClaimer: PublicKey, tierBps: number = DEFAULT_TIER_BPS, creatorPcts?: number[], typedCreatorPct?: number): Promise<DbcConfigRow> {
+  const check = await checkConfigOnChain(configId, expectedClaimer, tierBps, creatorPcts, typedCreatorPct);
   if (!check.ok) throw configRefusal(configId.toBase58(), check.problems);
   return check.row;
 }
@@ -350,9 +367,43 @@ export async function requireDbcConfig(tierBps: number = DEFAULT_TIER_BPS): Prom
   const keeper = db.getMeta(KEEPER_PUBKEY_META);
   const claimer = dbc.feeClaimer ?? (keeper ? new PublicKey(keeper) : null);
   if (!claimer) throw new PadNotConfiguredError();
-  const row = await readAndVerifyConfig(dbc.configId, claimer);
+  const row = await readAndVerifyConfig(dbc.configId, claimer, DEFAULT_TIER_BPS, acceptedCreatorPercentages(DEFAULT_TIER_BPS));
   db.insertDbcConfig(row);
   return row;
+}
+
+/**
+ * The creator share (whole percent of what is left after Meteora's 20%) a NEW launch on `tierBps` gets: the one of the config launches use, which
+ * is the pinned DBC_CONFIG_ID's row on the default tier, else the newest recorded config of the tier. A config not recorded yet (or an older row)
+ * reads as the older setup's value, so the menu never promises a share a launch would not get.
+ */
+/** Record and verify the pinned default-tier config if no row holds it yet, so the menu reads its creator share before the first launch. Errors are left for the launch path to report. */
+let pinnedAttempt: Promise<void> | null = null;
+let pinnedFailedAtMs = 0;
+const PINNED_RETRY_MS = 60_000;
+
+export async function recordPinnedConfig(nowMs: number = Date.now()): Promise<void> {
+  if (!dbc.configId || db.getDbcConfig(dbc.configId.toBase58())) return;
+  if (pinnedAttempt) return pinnedAttempt; // one chain read at a time, however many requests ask
+  if (nowMs - pinnedFailedAtMs < PINNED_RETRY_MS) return; // a failed read is not repeated on every public request
+  pinnedAttempt = requireDbcConfig(DEFAULT_TIER_BPS)
+    .then(() => undefined)
+    .catch((e) => {
+      pinnedFailedAtMs = nowMs;
+      console.error(`[config] pinned config not recorded: ${(e as Error).message}`);
+    })
+    .finally(() => {
+      pinnedAttempt = null;
+    });
+  return pinnedAttempt;
+}
+
+export function newLaunchCreatorPercentage(tierBps: number): number {
+  const pinned = tierBps === DEFAULT_TIER_BPS && dbc.configId !== null;
+  const row = pinned ? db.getDbcConfig(dbc.configId!.toBase58()) : latestConfigForTier(tierBps);
+  if (row) return recordedCreatorPercentage(row);
+  // no config recorded: a pinned (older) config keeps the legacy value; a launch that would build a fresh config gets the tier's spec value
+  return pinned ? legacyCreatorPercentage(tierBps) : reviewedTier(tierBps)!.creatorFeePercentage;
 }
 
 /**

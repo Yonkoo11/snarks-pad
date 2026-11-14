@@ -5,12 +5,12 @@
   import { layers } from '../../lib/layers.svelte'
 
   const pageName: Record<string, string> = { coins: 'Coins', coin: 'Coins', treasury: 'Payouts', me: 'Me', profile: 'Profile', launch: 'Launch', shielded: 'Shielded', how: 'How it works', home: 'Pad' }
-  const pageHref: Record<string, string> = { coins: '#/coins', coin: '#/coins', treasury: '#/payouts', me: '#/me', launch: '#/launch', shielded: '#/shielded', how: '#/how', home: '#/' }
+  const pageHref: Record<string, string> = { coins: '/coins', coin: '/coins', treasury: '/payouts', me: '/me', launch: '/launch', shielded: '/shielded', how: '/how', home: '/' }
   const parts = $derived.by(() => {
     const r = router.route
     const out: { label: string; href?: string; depth?: number }[] = []
     out.push({ label: pageName[r.name] ?? 'Page', href: pageHref[r.name] })
-    if (r.name === 'coin') out.push({ label: layers.routeLabel ?? 'Coin', href: layers.stack.length ? `#/coin/${r.mint}` : undefined })
+    if (r.name === 'coin') out.push({ label: layers.routeLabel ?? 'Coin', href: layers.stack.length ? `/coin/${r.mint}` : undefined })
     layers.stack.forEach((l, i) => out.push({ label: l.title, depth: i + 1 }))
     return out
   })

@@ -2,19 +2,21 @@
   import { router } from '../lib/router.svelte'
   import ThemeToggle from './ThemeToggle.svelte'
   import WalletButton from './WalletButton.svelte'
-  // four destinations and the wallet; launching is an act, so it is the button, not a place in the nav
+  // five destinations and the wallet; launching is an act, so it is the button, not a place in the nav.
+  // Shielded is here because a creator has to find it to save a Zcash address before "Claim to shielded".
   const links = [
-    { href: '#/', name: 'home', label: 'Pad' },
-    { href: '#/coins', name: 'coins', label: 'Coins' },
-    { href: '#/payouts', name: 'treasury', label: 'Payouts' },
-    { href: '#/me', name: 'me', label: 'Me' },
+    { href: '/', name: 'home', label: 'Pad' },
+    { href: '/coins', name: 'coins', label: 'Coins' },
+    { href: '/payouts', name: 'treasury', label: 'Payouts' },
+    { href: '/shielded', name: 'shielded', label: 'Shielded' },
+    { href: '/me', name: 'me', label: 'Me' },
   ] as const
   // a coin's page lights Coins; the legal pages and the 404 light nothing
   const current = $derived(router.route.name === 'coin' ? 'coins' : router.route.name)
 </script>
 
 <header class="wrap nav">
-  <a class="brand" href="#/" aria-label="SNARKS pad, home">
+  <a class="brand" href="/" aria-label="SNARKS pad, home">
     <img src="/mascot-256.jpg" alt="" width="40" height="40" />
     <span class="word">SNARKS pad</span>
   </a>
@@ -23,7 +25,7 @@
       <a href={l.href} aria-current={current === l.name ? 'page' : undefined}>{l.label}</a>
     {/each}
   </nav>
-  <div class="tools"><ThemeToggle /><a class="btn primary launch" href="#/launch">Launch a coin</a><WalletButton /></div>
+  <div class="tools"><ThemeToggle /><a class="btn primary launch" href="/launch">Launch a coin</a><WalletButton /></div>
 </header>
 
 <style>

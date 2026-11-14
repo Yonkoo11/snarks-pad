@@ -41,8 +41,10 @@ describe("claim window after a discarded draft", () => {
     const claims = [1_000n, 500n];
     const deps: ClaimDeps = {
       claimCoin: async (_e, coin) => (coin.mint === mint ? claims.shift()! : 0n),
-      currentHolders: async () => [{ wallet: holder, balance: 100n }],
+      // Admission reads the holders now (audit S6 decision 1): nobody holds it at the first run, the holder has arrived by the second.
+      currentHolders: async () => (arrived ? [{ wallet: holder, balance: 100n }] : []),
     };
+    let arrived = false;
 
     const e1 = `epoch-floor-${crypto.randomUUID()}`;
     draft(e1, iso(t1));
@@ -54,13 +56,14 @@ describe("claim window after a discarded draft", () => {
     discardEmptyDraft(e1); // what runEpoch does when finalizeHarvest finds nothing to pay
     expect(claimWindowStart(iso(t1 + 3 * H))).toBe(iso(t1)); // the skipped draft moved the window
 
+    arrived = true;
     db.insertHolderSample(mint, iso(t1 + 1 * H), [{ wallet: holder, balance: 100n }]);
     const e2 = `epoch-floor-${crypto.randomUUID()}`;
     draft(e2, iso(t1 + 3 * H));
     cleanups.push(() => db.deleteDraftEpoch(e2));
     await claimRemainingCoins(e2, deps);
-    // The first claim (1,000, the fees of both windows) happens now; the team keeps 25%, the holder gets 750.
-    expect(db.combineEpochCoinShares(e2).get(holder)).toBe(750n);
+    // The first claim (1,000, the fees of both windows) happens now; holders get 25% of the whole fee on every tier (policy 2026-11-01, commit a0cf586): 313 of 1,000 after rounding.
+    expect(db.combineEpochCoinShares(e2).get(holder)).toBe(313n);
     expect(db.getOrphanedCoinProceeds(mint)).toBe(0n);
   });
 

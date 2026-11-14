@@ -41,9 +41,9 @@ export function isWalletAddress(s: string): boolean {
   }
 }
 
-/** The address of a profile in the page address: `#/u/<wallet>`, with `?tab=` when a tab other than the first is meant. */
+/** The address of a profile in the page address: `/u/<wallet>`, with `?tab=` when a tab other than the first is meant. */
 export function profileHref(wallet: string, tab: ProfileTab | null = null): string {
-  return `#/u/${wallet}${tab && tab !== 'holdings' ? `?tab=${tab}` : ''}`
+  return `/u/${wallet}${tab && tab !== 'holdings' ? `?tab=${tab}` : ''}`
 }
 
 // ---- holdings

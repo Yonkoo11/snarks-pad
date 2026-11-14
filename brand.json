@@ -1,7 +1,7 @@
 {
   "name": "SNARKS pad",
   "tagline": "The ZEC launchpad whose holder rewards can arrive shielded.",
-  "taglineStatus": "picked by model, needs owner",
+  "taglineStatus": "picked by model, needs owner (design/direction.md)",
   "colorMode": "both",
   "brandColor": "#c42f6c",
   "accent": "#c42f6c",

@@ -21,7 +21,7 @@
   .md { width: 220px; }
   .sm { width: 120px; padding: 6px; }
   /* the Explore banner: the drawing at 48px beside the one-line headline */
-  .xs { width: 48px; padding: 4px; }
+  .xs { width: 40px; padding: 3px; }
   .settle { animation: settle var(--d-in) var(--ease) both; }
   @keyframes settle {
     from { transform: rotate(-4deg) translateY(12px); opacity: 0; }

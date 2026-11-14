@@ -17,7 +17,7 @@
 // at execute fails with InvalidAccount), so approval binds it. `describeProposal`
 // decodes the STORED message (not the keeper's intention) so the owner sees the
 // real receiver before approving.
-import { Connection, Keypair, PublicKey, Transaction, TransactionInstruction, TransactionMessage, sendAndConfirmTransaction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Connection, Keypair, PublicKey, Transaction, TransactionInstruction, TransactionMessage, VersionedTransaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
 import * as sqds from "@sqds/multisig";
 import { createHash } from "node:crypto";
@@ -28,7 +28,7 @@ import { loadKeeperKeypair } from "../keeper";
 import { SQUADS_MEMBERS_META } from "../holders";
 import * as db from "../db";
 import { REVIEWED_MULTISIG } from "./reviewed";
-import { isExpiredAndUnlanded, signAndPersist, type Advance, type ClaimBuilder, type ClaimId, type FeeClaimer } from "./claim";
+import { isExpiredAndUnlanded, signAndPersist, signWithKeeper, type Advance, type ClaimBuilder, type ClaimId, type FeeClaimer, type RoundItem } from "./claim";
 
 const { Permission, Permissions } = sqds.types;
 
@@ -119,46 +119,155 @@ export function resolveStoredMessage(msg: sqds.generated.VaultTransactionMessage
   }));
 }
 
+export interface InnerDescription {
+  /** 1-based position in the batch: inner transactions execute strictly in this order. */
+  txIndex: number;
+  /** false once the inner account was closed (after it executed, or after the batch ended). */
+  exists: boolean;
+  receivers: DecodedReceiver[];
+  unknownInstructions: string[];
+  fingerprint: string;
+}
+
 export interface ProposalDescription {
   index: bigint;
+  /** What the account at this index is: a single vault transaction (today's path), a batch of them, a config change, or nothing this pad knows. */
+  kind: "vault" | "batch" | "config" | "unknown";
   status: string;
   approvals: string[];
   threshold: number;
   receivers: DecodedReceiver[];
   unknownInstructions: string[];
+  /** A vault transaction: the fingerprint of its message. A batch: sha256 of its inner fingerprints in order. */
   fingerprint: string;
   text: string;
+  /** Batch only. */
+  batch?: { creator: string; size: number; executed: number; inner: InnerDescription[] };
 }
 
-/** Reads a proposal's STORED vault transaction and says in plain words who gets paid. This is what the owner must read before approving. */
-export async function describeProposal(conn: Connection, multisigPda: PublicKey, index: bigint): Promise<ProposalDescription> {
+const discriminatorOf = (data: Buffer): string => data.subarray(0, 8).toString("hex");
+const discHex = (d: number[]): string => Buffer.from(d).toString("hex");
+
+/** sha256 over the ordered inner fingerprints: what the owner approves when they approve a batch. */
+export const batchFingerprint = (inner: string[]): string => createHash("sha256").update(JSON.stringify(inner)).digest("hex");
+
+/** A sentence saying whether every receiver of a claim is `expectOwner`'s token account (the keeper's, in this pad), for the owner's verdict line. */
+function receiverVerdict(receivers: DecodedReceiver[], unknown: string[], expectOwner: PublicKey | undefined, what: string): string {
+  if (unknown.length > 0) return `  DO NOT APPROVE: ${what} contains ${unknown.length} instruction(s) this pad never makes`;
+  if (receivers.length === 0) return `  DO NOT APPROVE: ${what} pays nobody this pad recognises`;
+  const owners = [...new Set(receivers.map((r) => r.owner ?? "account does not exist"))];
+  if (expectOwner && owners.some((o) => o !== expectOwner.toBase58())) return `  DO NOT APPROVE: ${what} pays token accounts owned by ${owners.join(", ")}, not only the keeper ${expectOwner.toBase58()}`;
+  return `  every claim in ${what} pays token accounts owned by ${owners.join(", ")}${expectOwner ? " (the keeper)" : ""}`;
+}
+
+/**
+ * Reads what sits at a proposal index and says in plain words who gets paid. This is what the owner must read before approving.
+ * The account is told apart by its discriminator: a single vault transaction (one claim), a Batch (one approval for a whole round,
+ * every inner transaction decoded from its STORED message), a config change, or something this pad does not know (never approve).
+ * `expectReceiverOwner` (the keeper) adds the verdict line the owner's tool and the devnet co-signer act on.
+ */
+export async function describeProposal(conn: Connection, multisigPda: PublicKey, index: bigint, expectReceiverOwner?: PublicKey): Promise<ProposalDescription> {
   const ms = await sqds.accounts.Multisig.fromAccountAddress(conn, multisigPda);
   const [txPda] = sqds.getTransactionPda({ multisigPda, index });
   const [proposalPda] = sqds.getProposalPda({ multisigPda, transactionIndex: index });
-  const vaultTx = await sqds.accounts.VaultTransaction.fromAccountAddress(conn, txPda);
-  const proposal = await sqds.accounts.Proposal.fromAccountAddress(conn, proposalPda);
-  const ixs = resolveStoredMessage(vaultTx.message);
-  const { receivers: raw, unknown } = decodeClaimReceivers(ixs);
-  const receivers = await resolveReceivers(conn, raw);
+  const [txInfo, proposalInfo] = await conn.getMultipleAccountsInfo([txPda, proposalPda], "confirmed");
+  if (!txInfo) throw new Error(`Unable to find transaction account ${txPda.toBase58()} at index ${index}`);
+  if (!proposalInfo) throw new Error(`Unable to find proposal account ${proposalPda.toBase58()} at index ${index}`);
+  const [proposal] = sqds.accounts.Proposal.fromAccountInfo(proposalInfo);
   const status = proposal.status.__kind;
   const approvals = proposal.approved.map((k) => k.toBase58());
-  const lines = [
-    `Squads proposal #${index} (${status}), approvals ${approvals.length} of ${ms.threshold}`,
-    ...receivers.map((r) => `  ${r.instruction}: pays token account ${r.tokenAccount} (owner ${r.owner ?? "account does not exist"}, mint ${r.mint ?? "-"})`),
-    ...unknown.map((u) => `  WARNING: unknown instruction ${u}: do not approve`),
-  ];
-  return { index, status, approvals, threshold: ms.threshold, receivers, unknownInstructions: unknown, fingerprint: fingerprint(ixs), text: lines.join("\n") };
+  const head = `Squads proposal #${index} (${status}), approvals ${approvals.length} of ${ms.threshold}`;
+  const disc = discriminatorOf(txInfo.data);
+  const base = { index, status, approvals, threshold: ms.threshold };
+
+  if (disc === discHex(sqds.accounts.vaultTransactionDiscriminator)) {
+    const [vaultTx] = sqds.accounts.VaultTransaction.fromAccountInfo(txInfo);
+    const ixs = resolveStoredMessage(vaultTx.message);
+    const { receivers: raw, unknown } = decodeClaimReceivers(ixs);
+    const receivers = await resolveReceivers(conn, raw);
+    const lines = [
+      head,
+      ...receivers.map((r) => `  ${r.instruction}: pays token account ${r.tokenAccount} (owner ${r.owner ?? "account does not exist"}, mint ${r.mint ?? "-"})`),
+      ...unknown.map((u) => `  WARNING: unknown instruction ${u}: do not approve`),
+      ...(expectReceiverOwner ? [receiverVerdict(receivers, unknown, expectReceiverOwner, "this proposal")] : []),
+    ];
+    return { ...base, kind: "vault", receivers, unknownInstructions: unknown, fingerprint: fingerprint(ixs), text: lines.join("\n") };
+  }
+
+  if (disc === discHex(sqds.accounts.batchDiscriminator)) {
+    const [batch] = sqds.accounts.Batch.fromAccountInfo(txInfo);
+    const size = batch.size;
+    const executed = batch.executedTransactionIndex;
+    const innerPdas = Array.from({ length: size }, (_, i) => sqds.getBatchTransactionPda({ multisigPda, batchIndex: index, transactionIndex: i + 1 })[0]);
+    const innerInfos = size > 0 ? await readAccountsInfo(innerPdas, (k) => conn.getMultipleAccountsInfo(k, "confirmed")) : [];
+    const inner: InnerDescription[] = [];
+    for (let i = 0; i < size; i++) {
+      const info = innerInfos[i];
+      if (!info) {
+        inner.push({ txIndex: i + 1, exists: false, receivers: [], unknownInstructions: [], fingerprint: "" });
+        continue;
+      }
+      const [vbt] = sqds.accounts.VaultBatchTransaction.fromAccountInfo(info);
+      const ixs = resolveStoredMessage(vbt.message);
+      const { receivers: raw, unknown } = decodeClaimReceivers(ixs);
+      inner.push({ txIndex: i + 1, exists: true, receivers: await resolveReceivers(conn, raw), unknownInstructions: unknown, fingerprint: fingerprint(ixs) });
+    }
+    const receivers = inner.flatMap((x) => x.receivers);
+    const unknown = inner.flatMap((x) => x.unknownInstructions.map((u) => `inner ${x.txIndex}: ${u}`));
+    const fp = batchFingerprint(inner.map((x) => x.fingerprint));
+    const lines = [
+      head,
+      `  BATCH of ${size} claim${size === 1 ? "" : "s"}, created by ${batch.creator.toBase58()}, ${executed} of ${size} executed, fingerprint ${fp.slice(0, 12)}`,
+      ...inner.flatMap((x) =>
+        !x.exists
+          ? [`  ${x.txIndex}. (account closed${x.txIndex <= executed ? ", executed" : ""})`]
+          : [
+              ...x.receivers.map((r, j) => `  ${j === 0 ? `${x.txIndex}.` : " ".repeat(String(x.txIndex).length + 1)} ${r.instruction}: pays token account ${r.tokenAccount} (owner ${r.owner ?? "account does not exist"}, mint ${r.mint ?? "-"})`),
+              ...x.unknownInstructions.map((u) => `  ${x.txIndex}. WARNING: unknown instruction ${u}: do not approve`),
+              ...(x.receivers.length === 0 && x.unknownInstructions.length === 0 ? [`  ${x.txIndex}. WARNING: an empty inner transaction: do not approve`] : []),
+            ],
+      ),
+    ];
+    if (size === 0) lines.push("  WARNING: the batch is empty: do not approve");
+    else if (expectReceiverOwner) {
+      const open = inner.filter((x) => x.exists);
+      const emptyInner = open.some((x) => x.receivers.length === 0 && x.unknownInstructions.length === 0);
+      lines.push(emptyInner ? "  DO NOT APPROVE: an inner transaction pays nobody this pad recognises" : receiverVerdict(receivers, unknown, expectReceiverOwner, `this batch of ${size}`));
+    }
+    return {
+      ...base, kind: "batch", receivers, unknownInstructions: unknown, fingerprint: fp, text: lines.join("\n"),
+      batch: { creator: batch.creator.toBase58(), size, executed, inner },
+    };
+  }
+
+  if (disc === discHex(sqds.accounts.configTransactionDiscriminator)) {
+    const d = await describeConfigProposal(conn, multisigPda, index, ms.threshold);
+    if (d) return d;
+  }
+  const text = [head, `  UNKNOWN account type (discriminator ${disc}) at this index: not a claim this pad made. Do NOT approve.`].join("\n");
+  return { ...base, kind: "unknown", receivers: [], unknownInstructions: [`unknown account type ${disc}`], fingerprint: "", text };
 }
 
 /** Proposals still waiting for approval (Active) with their decoded receivers: the owner's work list. */
-export async function listActiveProposals(conn: Connection, multisigPda: PublicKey): Promise<ProposalDescription[]> {
+export async function listActiveProposals(conn: Connection, multisigPda: PublicKey, expectReceiverOwner?: PublicKey): Promise<ProposalDescription[]> {
   const ms = await sqds.accounts.Multisig.fromAccountAddress(conn, multisigPda);
   const out: ProposalDescription[] = [];
   const last = BigInt(ms.transactionIndex.toString());
   const stale = BigInt(ms.staleTransactionIndex.toString());
   for (let i = last; i > stale && i > last - 20n; i--) {
-    const d = await describeProposal(conn, multisigPda, i).catch(() => describeConfigProposal(conn, multisigPda, i, ms.threshold));
-    if (d?.status === "Active") out.push(d);
+    // A closed index has no accounts: nothing to list. Any OTHER failure (RPC, a decode this code cannot handle) must
+    // not hide the index from the owner: it is listed as unknown with the error, so it is looked at by hand, never skipped.
+    let d: ProposalDescription | null;
+    try {
+      d = await describeProposal(conn, multisigPda, i, expectReceiverOwner);
+    } catch (err) {
+      if (/Unable to find .* account/.test((err as Error)?.message ?? "")) continue;
+      d = {
+        index: i, kind: "unknown", status: "Active", approvals: [], threshold: ms.threshold, receivers: [], unknownInstructions: [], fingerprint: "",
+        text: `proposal #${i}: COULD NOT BE READ (${(err as Error)?.message ?? err}). Do NOT approve it before it is read by hand.`,
+      };
+    }
+    if (d.status === "Active") out.push(d);
   }
   return out.reverse();
 }
@@ -184,7 +293,7 @@ export async function describeConfigProposal(conn: Connection, multisigPda: Publ
     ...actions.map((a) => `  action: ${a}`),
     "  Do NOT approve unless you started this change yourself.",
   ].join("\n");
-  return { index, status, approvals, threshold, receivers: [], unknownInstructions: actions.map((a) => `config change ${a}`), fingerprint: "", text };
+  return { index, kind: "config", status, approvals, threshold, receivers: [], unknownInstructions: actions.map((a) => `config change ${a}`), fingerprint: "", text };
 }
 
 /** The owner's action: approve one proposal with `member`. Prints nothing and decides nothing: read `describeProposal` first. */
@@ -245,6 +354,31 @@ interface SquadsRef {
   fingerprint: string;
 }
 
+/** A claim inside a batch round: the batch's proposal index, the inner transaction's 1-based position, and the fingerprint of its message. */
+interface BatchRef {
+  batchIndex: string;
+  txIndex: string;
+  fingerprint: string;
+}
+const isBatchRef = (ref: SquadsRef | BatchRef): ref is BatchRef => "batchIndex" in ref;
+
+/** The one batch an epoch's round uses, kept in meta so a crash between its create and its first add resumes the same one. */
+interface BatchMeta {
+  batchIndex: string;
+  createSig: string;
+  /** The signed create transaction, so an unlanded create is rebroadcast instead of a second batch being made. */
+  createRaw: string;
+  lastValidBlockHeight: number;
+  /** Set when the batch was activated: sha256 of the inner fingerprints in order. */
+  batchFingerprint?: string;
+}
+export const batchMetaKey = (epochId: string): string => `squads_batch:${epochId}`;
+
+/** Compute-unit cap for one inner execute (a Meteora claim + Squads bookkeeping measured under 200k; the default 200k per instruction count is tight). */
+const BATCH_EXECUTE_CU = 400_000;
+/** Inner accounts closed per keeper transaction when a finished batch is cleaned up. */
+const CLOSE_PER_TX = 6;
+
 export interface SquadsClaimerOptions {
   multisigPda: PublicKey;
   keeper: Keypair;
@@ -254,12 +388,24 @@ export interface SquadsClaimerOptions {
    * message exactly as the owner's tool does, so a devnet round needs no person. null on mainnet: the owner approves from their phone.
    */
   coSigner?: Keypair | null;
+  /**
+   * PAD_CLAIM_BATCH=1: one Squads Batch per round holds every claim, so the owner approves once (F-037 follow-up, 2026-10-30).
+   * Off: one proposal per claim, as before. A row made under either setting finishes on its own path (told apart by its ref).
+   */
+  batch?: boolean;
 }
 
 export class SquadsVaultFeeClaimer implements FeeClaimer {
   readonly publicKey: PublicKey;
+  /** Present only in batch mode: `claimCoinFees` reads their presence to know it must not start per-coin proposals. */
+  prepareRound?: (epochId: string, items: RoundItem[]) => Promise<void>;
+  finishRound?: (epochId: string) => Promise<void>;
   private constructor(private opts: Required<SquadsClaimerOptions>, private conn: Connection) {
     this.publicKey = vaultOf(opts.multisigPda, opts.vaultIndex);
+    if (opts.batch) {
+      this.prepareRound = (epochId, items) => this.prepareBatchRound(epochId, items);
+      this.finishRound = (epochId) => this.finishBatchRound(epochId);
+    }
   }
 
   /** Reads the multisig, checks the keeper is a member with Initiate+Vote+Execute, and records the member list for the holder exclusion. */
@@ -274,12 +420,12 @@ export class SquadsVaultFeeClaimer implements FeeClaimer {
       if (opts.coSigner.publicKey.equals(opts.keeper.publicKey)) throw new Error("the co-signer is the keeper itself: a claim would need no second member");
     }
     db.setMeta(SQUADS_MEMBERS_META, JSON.stringify(ms.members.map((m) => m.key.toBase58())));
-    return new SquadsVaultFeeClaimer({ vaultIndex: 0, coSigner: null, ...opts }, conn);
+    return new SquadsVaultFeeClaimer({ vaultIndex: 0, coSigner: null, batch: false, ...opts }, conn);
   }
 
   /** Tests only: a claimer on a stand-in connection, with none of create()'s on-chain checks. */
   static withConnection(opts: SquadsClaimerOptions, conn: Connection): SquadsVaultFeeClaimer {
-    return new SquadsVaultFeeClaimer({ vaultIndex: 0, coSigner: null, ...opts }, conn);
+    return new SquadsVaultFeeClaimer({ vaultIndex: 0, coSigner: null, batch: false, ...opts }, conn);
   }
 
   /** `isSignatureLanded` on THIS claimer's connection (the same node that answered the account reads it is compared with). */
@@ -304,6 +450,28 @@ export class SquadsVaultFeeClaimer implements FeeClaimer {
     }
   }
 
+  /** The Batch account at a proposal index, or "absent"; any other failure is thrown (the same rule as readProposal). */
+  private async readBatch(batchIndex: bigint): Promise<sqds.accounts.Batch | "absent"> {
+    const [pda] = sqds.getTransactionPda({ multisigPda: this.multisigPda, index: batchIndex });
+    try {
+      return await sqds.accounts.Batch.fromAccountAddress(this.conn, pda);
+    } catch (err) {
+      if (/Unable to find .* account/.test(String((err as Error)?.message ?? err))) return "absent";
+      throw err;
+    }
+  }
+
+  /** One inner transaction of a batch, or "absent"; any other failure is thrown. */
+  private async readInner(batchIndex: bigint, txIndex: number): Promise<sqds.accounts.VaultBatchTransaction | "absent"> {
+    const [pda] = sqds.getBatchTransactionPda({ multisigPda: this.multisigPda, batchIndex, transactionIndex: txIndex });
+    try {
+      return await sqds.accounts.VaultBatchTransaction.fromAccountAddress(this.conn, pda);
+    } catch (err) {
+      if (/Unable to find .* account/.test(String((err as Error)?.message ?? err))) return "absent";
+      throw err;
+    }
+  }
+
   private get multisigPda() {
     return this.opts.multisigPda;
   }
@@ -316,9 +484,13 @@ export class SquadsVaultFeeClaimer implements FeeClaimer {
     for (;;) {
       const row = db.getClaimProgress(id.epochId, id.mint, id.kind);
       if (!row) {
+        // A batch round never proposes one claim at a time: an item prepareRound left out (not viable, or found after the
+        // batch was activated) waits for the next round. claimCoinFees skips these before calling; this is the backstop.
+        if (this.opts.batch) return { pending: "not in this round's batch; a batch round never proposes one claim at a time" };
         await this.propose(id, build);
         continue;
       }
+      if (row.ref && isBatchRef(JSON.parse(row.ref))) return this.advanceBatch(id, row, build);
       if (row.phase === "propose") {
         if (!(await this.settleInFlight(id, row))) return { pending: "the proposal transaction did not land yet; the next run resumes it" };
         db.setClaimPhase(id.epochId, id.mint, id.kind, "await");
@@ -465,7 +637,391 @@ export class SquadsVaultFeeClaimer implements FeeClaimer {
 
   async settle(id: ClaimId): Promise<void> {
     const row = db.getClaimProgress(id.epochId, id.mint, id.kind);
-    if (row?.ref) await this.closeFinished(BigInt((JSON.parse(row.ref) as SquadsRef).txIndex));
+    if (!row?.ref) return;
+    const ref = JSON.parse(row.ref) as SquadsRef | BatchRef;
+    if (isBatchRef(ref)) return; // a batch's accounts close together in finishRound, once every inner is done
+    await this.closeFinished(BigInt(ref.txIndex));
+  }
+
+  // ---- the batch path: one proposal per round ----
+
+  /**
+   * Puts every due claim of the round into ONE Squads Batch (draft) and activates it with the keeper's vote, so the
+   * owner approves once. Each step is persisted BEFORE its transaction is broadcast and confirmed before the next
+   * is signed; a crash anywhere resumes from the chain and the rows (nothing is ever created twice).
+   */
+  private async prepareBatchRound(epochId: string, items: RoundItem[]): Promise<void> {
+    const { keeper, vaultIndex } = this.opts;
+    const key = batchMetaKey(epochId);
+    let meta = this.readBatchMeta(epochId);
+
+    if (meta) {
+      // A create that is still in flight: land it or forget it, never make a second batch next to it.
+      const batchIndex = BigInt(meta.batchIndex);
+      const batch = await this.readBatch(batchIndex);
+      if (batch === "absent") {
+        if (await this.landedHere(meta.createSig)) throw new Error(`batch #${batchIndex} for ${epochId}: its create landed but no Batch account is at that index (closed by someone, or this node is behind); not creating another, the next run looks again`);
+        try {
+          await broadcastAndConfirm(new Uint8Array(Buffer.from(meta.createRaw, "base64")), meta.createSig);
+        } catch (err) {
+          if (!(await isExpiredAndUnlanded(meta.createSig, meta.lastValidBlockHeight))) throw err;
+          console.error(`batch create for ${epochId} expired unlanded; a fresh batch is made`);
+          db.deleteMeta(key);
+          meta = null;
+        }
+      }
+    }
+
+    if (meta) {
+      const batchIndex = BigInt(meta.batchIndex);
+      const batch = await this.readBatch(batchIndex);
+      if (batch === "absent") throw new Error(`batch #${batchIndex} for ${epochId} is not visible yet; the next run resumes it`);
+      if (!batch.creator.equals(keeper.publicKey) || batch.vaultIndex !== vaultIndex) {
+        throw new Error(`batch #${batchIndex} for ${epochId} was created by ${batch.creator.toBase58()} for vault ${batch.vaultIndex}, not by this keeper for vault ${vaultIndex}; refusing the round`);
+      }
+      const [proposalPda] = sqds.getProposalPda({ multisigPda: this.multisigPda, transactionIndex: batchIndex });
+      const proposal = await this.readProposal(proposalPda);
+      if (proposal === "absent") throw new Error(`batch #${batchIndex} for ${epochId} has no proposal account; refusing to add to it`);
+      if (proposal.status.__kind !== "Draft") return; // activated (or finished) already: nothing more goes in; the coin loop resumes its rows, finishRound closes it
+    }
+
+    // Rows of this epoch's batch still in flight ("propose" = an add not yet seen landed): settle them before any new index is taken.
+    if (meta) {
+      const batchIndex = BigInt(meta.batchIndex);
+      for (const row of this.batchRows(epochId, batchIndex)) {
+        if (row.phase !== "propose") continue;
+        const id: ClaimId = { epochId: row.epochId, mint: row.mint, kind: row.kind };
+        // Still in flight: the round stops here (a throw, not a return: the engine must not pay the coins that have no row yet
+        // as "nothing to claim"); the next run settles the add, then adds the rest.
+        if (!(await this.settleBatchAdd(id, row, JSON.parse(row.ref!) as BatchRef))) throw new Error(`batch ${epochId}: the add of ${row.kind} for ${row.mint} (inner ${(JSON.parse(row.ref!) as BatchRef).txIndex}) is not seen landed yet; the round resumes on the next run`);
+      }
+    }
+
+    // Candidates: items with no row. Setup (keeper-paid token accounts) runs now; the claim itself is simulated as the vault
+    // first, because one failing inner transaction blocks every later one in the batch.
+    const existing = new Set(this.batchRows(epochId, meta ? BigInt(meta.batchIndex) : null).map((r) => `${r.mint}:${r.kind}`));
+    const viable: { item: RoundItem; claimIxs: TransactionInstruction[] }[] = [];
+    for (const item of items) {
+      if (existing.has(`${item.id.mint}:${item.id.kind}`) || db.getClaimProgress(item.id.epochId, item.id.mint, item.id.kind)) continue;
+      const parts = await item.build();
+      if (parts.setupIxs.length > 0) await this.sendKeeper(parts.setupIxs);
+      const sim = await this.simulateAsVault(parts.claimIxs);
+      if (sim) {
+        console.error(`batch ${epochId}: leaving out ${item.id.kind} of ${item.id.mint}, its claim would fail: ${sim}`);
+        continue;
+      }
+      viable.push({ item, claimIxs: parts.claimIxs });
+    }
+
+    if (!meta) {
+      if (viable.length === 0) return; // never an empty batch
+      meta = await this.createBatch(epochId);
+    }
+    const batchIndex = BigInt(meta.batchIndex);
+
+    for (const { item, claimIxs } of viable) {
+      const batch = await this.readBatch(batchIndex);
+      if (batch === "absent") throw new Error(`batch #${batchIndex} disappeared while adding to it`);
+      const txIndex = batch.size + 1;
+      const message = new TransactionMessage({
+        payerKey: this.publicKey,
+        recentBlockhash: (await this.conn.getLatestBlockhash("confirmed")).blockhash,
+        instructions: claimIxs,
+      });
+      const ref: BatchRef = { batchIndex: meta.batchIndex, txIndex: String(txIndex), fingerprint: fingerprint(resolveInstructions(claimIxs)) };
+      const tx = new Transaction().add(
+        sqds.instructions.batchAddTransaction({
+          multisigPda: this.multisigPda, member: keeper.publicKey, vaultIndex, batchIndex, transactionIndex: txIndex, ephemeralSigners: 0, transactionMessage: message,
+        }),
+      );
+      const { sig, raw } = await signAndPersist(item.id, tx, [], "propose", JSON.stringify(ref), "insert"); // durable, BEFORE broadcasting
+      await broadcastAndConfirm(raw, sig); // if this throws, the next run's settleBatchAdd lands or forgets it
+      db.setClaimPhase(item.id.epochId, item.id.mint, item.id.kind, "await");
+      const after = await this.readBatch(batchIndex);
+      if (after === "absent" || after.size !== txIndex) throw new Error(`batch #${batchIndex}: after adding inner ${txIndex} the batch size is ${after === "absent" ? "absent" : after.size}; stopping the round for a look`);
+    }
+
+    await this.activateBatch(epochId, meta);
+  }
+
+  /** One keeper transaction: batchCreate + a DRAFT proposal, persisted in meta before it is broadcast. */
+  private async createBatch(epochId: string): Promise<BatchMeta> {
+    const { keeper, vaultIndex } = this.opts;
+    const ms = await sqds.accounts.Multisig.fromAccountAddress(this.conn, this.multisigPda);
+    const batchIndex = BigInt(ms.transactionIndex.toString()) + 1n;
+    const tx = new Transaction().add(
+      sqds.instructions.batchCreate({ multisigPda: this.multisigPda, creator: keeper.publicKey, batchIndex, vaultIndex, memo: `snarks pad payout round ${epochId}: one approval for every claim`.slice(0, 250) }),
+      sqds.instructions.proposalCreate({ multisigPda: this.multisigPda, transactionIndex: batchIndex, creator: keeper.publicKey, isDraft: true }),
+    );
+    const { sig, raw, lastValidBlockHeight } = await signWithKeeper(tx);
+    const meta: BatchMeta = { batchIndex: batchIndex.toString(), createSig: sig, createRaw: raw.toString("base64"), lastValidBlockHeight };
+    db.setMeta(batchMetaKey(epochId), JSON.stringify(meta)); // durable, BEFORE broadcasting
+    await broadcastAndConfirm(raw, sig);
+    return meta;
+  }
+
+  /**
+   * Pre-activation check, then activate + the keeper's vote in one transaction. Refuses when the chain and the rows disagree
+   * (an inner transaction with no row, a row with no inner, a fingerprint that differs, a duplicate): an owner must never be
+   * asked to approve a batch this keeper cannot account for.
+   */
+  private async activateBatch(epochId: string, meta: BatchMeta): Promise<void> {
+    const { keeper } = this.opts;
+    const batchIndex = BigInt(meta.batchIndex);
+    const batch = await this.readBatch(batchIndex);
+    if (batch === "absent") throw new Error(`batch #${batchIndex} is not visible; the next run looks again`);
+    const rows = this.batchRows(epochId, batchIndex);
+    if (batch.size === 0) {
+      console.error(`batch #${batchIndex} for ${epochId} holds no inner transaction; left as a draft (finishRound closes it next round)`);
+      return;
+    }
+    const problems: string[] = [];
+    if (rows.some((r) => r.phase === "propose")) problems.push("a row is still in flight");
+    if (rows.length !== batch.size) problems.push(`the batch holds ${batch.size} inner transactions but ${rows.length} rows point at it`);
+    const fps: string[] = [];
+    for (let i = 1; i <= batch.size; i++) {
+      const mine = rows.filter((r) => Number((JSON.parse(r.ref!) as BatchRef).txIndex) === i);
+      if (mine.length !== 1) {
+        problems.push(`inner ${i} has ${mine.length} rows`);
+        continue;
+      }
+      const inner = await this.readInner(batchIndex, i);
+      if (inner === "absent") {
+        problems.push(`inner ${i} has no account`);
+        continue;
+      }
+      const stored = fingerprint(resolveStoredMessage(inner.message));
+      const ref = JSON.parse(mine[0]!.ref!) as BatchRef;
+      if (stored !== ref.fingerprint) problems.push(`inner ${i}: stored ${stored.slice(0, 12)} differs from the row's ${ref.fingerprint.slice(0, 12)}`);
+      if (fps.includes(stored)) problems.push(`inner ${i} repeats an earlier claim`);
+      fps.push(stored);
+    }
+    if (problems.length > 0) throw new Error(`batch #${batchIndex} for ${epochId}: refusing to activate: ${problems.join("; ")}`);
+    db.setMeta(batchMetaKey(epochId), JSON.stringify({ ...meta, batchFingerprint: batchFingerprint(fps) } satisfies BatchMeta));
+    const [proposalPda] = sqds.getProposalPda({ multisigPda: this.multisigPda, transactionIndex: batchIndex });
+    const proposal = await this.readProposal(proposalPda);
+    if (proposal === "absent") throw new Error(`batch #${batchIndex} has no proposal account`);
+    if (proposal.status.__kind === "Draft") {
+      await this.sendKeeper([
+        sqds.instructions.proposalActivate({ multisigPda: this.multisigPda, transactionIndex: batchIndex, member: keeper.publicKey }),
+        sqds.instructions.proposalApprove({ multisigPda: this.multisigPda, transactionIndex: batchIndex, member: keeper.publicKey }),
+      ]);
+    } else if (proposal.status.__kind === "Active" && !proposal.approved.some((k) => k.equals(keeper.publicKey))) {
+      await this.sendKeeper([sqds.instructions.proposalApprove({ multisigPda: this.multisigPda, transactionIndex: batchIndex, member: keeper.publicKey })]);
+    }
+  }
+
+  /**
+   * The claim instructions run as the vault would run them (signatures off, so the vault needs none); null when they pass,
+   * else the failure and the last log lines. The keeper is the fee payer of the simulation: the vault holds no SOL, and a
+   * payer with none fails every simulation with "AccountNotFound" before the claim is even looked at.
+   */
+  private async simulateAsVault(claimIxs: TransactionInstruction[]): Promise<string | null> {
+    const message = new TransactionMessage({ payerKey: this.opts.keeper.publicKey, recentBlockhash: PublicKey.default.toBase58(), instructions: claimIxs }).compileToV0Message();
+    const res = await this.conn.simulateTransaction(new VersionedTransaction(message), { sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" });
+    if (!res.value.err) return null;
+    return `${JSON.stringify(res.value.err)} ${(res.value.logs ?? []).slice(-4).join(" | ")}`;
+  }
+
+  private readBatchMeta(epochId: string): BatchMeta | null {
+    const raw = db.getMeta(batchMetaKey(epochId));
+    return raw ? (JSON.parse(raw) as BatchMeta) : null;
+  }
+
+  /** The epoch's rows that belong to a batch (all of them, or those of one batch index). */
+  private batchRows(epochId: string, batchIndex: bigint | null): db.ClaimProgressRow[] {
+    return db.listClaimProgressForEpoch(epochId).filter((r) => {
+      if (!r.ref) return false;
+      const ref = JSON.parse(r.ref) as SquadsRef | BatchRef;
+      return isBatchRef(ref) && (batchIndex === null || ref.batchIndex === batchIndex.toString());
+    });
+  }
+
+  /**
+   * An add in flight: true once it landed. If it can never land, the row is forgotten, UNLESS the inner account at its
+   * index already holds this row's message (a lagging node called a landed add expired): then the row is kept.
+   */
+  private async settleBatchAdd(id: ClaimId, row: db.ClaimProgressRow, ref: BatchRef): Promise<boolean> {
+    if (await isSignatureLanded(row.sig)) return true;
+    try {
+      await broadcastAndConfirm(new Uint8Array(Buffer.from(row.rawTx, "base64")), row.sig);
+      return true;
+    } catch (err) {
+      if (!(await isExpiredAndUnlanded(row.sig, row.lastValidBlockHeight))) throw err;
+      const inner = await this.readInner(BigInt(ref.batchIndex), Number(ref.txIndex));
+      if (inner !== "absent" && fingerprint(resolveStoredMessage(inner.message)) === ref.fingerprint) return true;
+      db.clearUnlandedClaim(id.epochId, id.mint, id.kind);
+      return false;
+    }
+  }
+
+  private async advanceBatch(id: ClaimId, first: db.ClaimProgressRow, build: ClaimBuilder): Promise<Advance> {
+    let row: db.ClaimProgressRow | null = first;
+    for (;;) {
+      if (!row) return { pending: "not in this round's batch any more; it is re-batched on the next run" };
+      const ref = JSON.parse(row.ref!) as BatchRef;
+      if (row.phase === "propose") {
+        if (!(await this.settleBatchAdd(id, row, ref))) return { pending: `inner ${ref.txIndex} of batch #${ref.batchIndex} was not added yet; the next run resumes it` };
+        db.setClaimPhase(id.epochId, id.mint, id.kind, "await");
+      } else if (row.phase === "execute") {
+        if (await this.settleInFlight(id, row)) return { sig: row.sig };
+        db.setClaimPhase(id.epochId, id.mint, id.kind, "await"); // the executing tx expired unlanded: look at the batch again
+      } else {
+        const next = await this.awaitBatch(id, row, ref, build);
+        if (next) return next;
+      }
+      row = db.getClaimProgress(id.epochId, id.mint, id.kind);
+    }
+  }
+
+  private async awaitBatch(id: ClaimId, row: db.ClaimProgressRow, ref: BatchRef, build: ClaimBuilder): Promise<Advance | null> {
+    const { keeper } = this.opts;
+    const batchIndex = BigInt(ref.batchIndex);
+    const txIndex = Number(ref.txIndex);
+    const ms = await sqds.accounts.Multisig.fromAccountAddress(this.conn, this.multisigPda);
+    const [proposalPda] = sqds.getProposalPda({ multisigPda: this.multisigPda, transactionIndex: batchIndex });
+    const [innerPda] = sqds.getBatchTransactionPda({ multisigPda: this.multisigPda, batchIndex, transactionIndex: txIndex });
+    const forget = (why: string): Advance => {
+      db.clearUnlandedClaim(id.epochId, id.mint, id.kind); // no ZEC moved for this inner: it is re-batched next round
+      return { pending: `batch #${batchIndex} ${why}; this claim is re-batched on the next run` };
+    };
+    const dropMeta = () => {
+      const meta = this.readBatchMeta(id.epochId);
+      if (meta && meta.batchIndex === ref.batchIndex) db.deleteMeta(batchMetaKey(id.epochId));
+    };
+    /** This inner's own execution, whoever sent it (a two-execute transaction cannot be measured per coin and is refused). */
+    const resolveExecuted = async (): Promise<Advance | null> => {
+      const found = await this.findExecutionSig(innerPda, "batch_execute_transaction", [this.multisigPda, proposalPda, innerPda]);
+      if (found.multiple) throw new Error(`inner ${txIndex} of batch #${batchIndex} was executed in a transaction that also executed another inner transaction; its ZEC cannot be attributed to one coin: measure ${found.sig} by hand`);
+      if (found.sig) return { sig: found.sig };
+      if (!found.complete) return { pending: `inner ${txIndex} of batch #${batchIndex} has a history longer than ${EXECUTION_SEARCH_MAX_SIGNATURES} signatures; the next run looks again` };
+      return null;
+    };
+
+    const proposal = await this.readProposal(proposalPda);
+    const batch = await this.readBatch(batchIndex);
+    if (proposal === "absent" || batch === "absent") {
+      // Closed (after it finished) or a node that is behind (audit S6-A2): told apart by this inner's history and the add's own signature.
+      const done = await resolveExecuted();
+      if (done) return done;
+      if (await this.landedHere(row.sig)) {
+        dropMeta();
+        return forget("does not exist any more (closed after it ended) and this claim did not execute");
+      }
+      return { pending: `batch #${batchIndex} is not visible on this RPC node yet; the next run looks again` };
+    }
+    const executed = batch.executedTransactionIndex;
+    let kind = proposal.status.__kind;
+    const stale = batchIndex <= BigInt(ms.staleTransactionIndex.toString()) && kind !== "Approved" && kind !== "Executing" && kind !== "Executed";
+    if (kind === "Rejected" || kind === "Cancelled" || stale) {
+      if (txIndex <= executed) {
+        const done = await resolveExecuted();
+        if (done) return done;
+        throw new Error(`inner ${txIndex} of batch #${batchIndex} is marked executed but no transaction executing it is in its history`);
+      }
+      dropMeta();
+      return forget(stale ? "went stale after a member change" : `was ${kind.toLowerCase()}`);
+    }
+    if (txIndex <= executed) {
+      const done = await resolveExecuted();
+      if (done) return done;
+      throw new Error(`inner ${txIndex} of batch #${batchIndex} is marked executed but no transaction executing it is in its history`);
+    }
+    if (kind === "Draft") return { pending: `batch #${batchIndex} is not activated yet; the next run finishes the round's setup` };
+    if (kind === "Executing") return { pending: `batch #${batchIndex} is executing` };
+    if (kind === "Executed") throw new Error(`batch #${batchIndex} is Executed but inner ${txIndex} (of ${batch.size}, ${executed} executed) did not run`);
+
+    if (kind === "Active" && !proposal.approved.some((k) => k.equals(keeper.publicKey))) {
+      await this.sendKeeper([sqds.instructions.proposalApprove({ multisigPda: this.multisigPda, transactionIndex: batchIndex, member: keeper.publicKey })]);
+      kind = (await sqds.accounts.Proposal.fromAccountAddress(this.conn, proposalPda)).status.__kind;
+    }
+    const co = this.opts.coSigner;
+    if (kind === "Active" && co) {
+      const fresh = await sqds.accounts.Proposal.fromAccountAddress(this.conn, proposalPda);
+      if (!fresh.approved.some((k) => k.equals(co.publicKey))) {
+        // the test network's stand-in owner: approve only what the owner's tool would, read from every STORED inner message
+        const d = await describeProposal(this.conn, this.multisigPda, batchIndex, keeper.publicKey);
+        const ok = d.kind === "batch" && d.batch!.creator === keeper.publicKey.toBase58() && d.batch!.size > 0 && d.unknownInstructions.length === 0
+          && d.batch!.inner.every((x) => !x.exists || (x.receivers.length > 0 && x.receivers.every((r) => r.owner === keeper.publicKey.toBase58())));
+        if (!ok) return { pending: `not co-signed: the batch is not a set of claims paying the keeper.
+${d.text}` };
+        await approveProposal(this.conn, this.multisigPda, batchIndex, co);
+        kind = (await sqds.accounts.Proposal.fromAccountAddress(this.conn, proposalPda)).status.__kind;
+      }
+    }
+    if (kind !== "Approved") {
+      const d = await describeProposal(this.conn, this.multisigPda, batchIndex, keeper.publicKey);
+      return { pending: `awaiting owner approval.
+${d.text}` };
+    }
+    if (executed !== txIndex - 1) {
+      const blocking = this.batchRows(id.epochId, batchIndex).find((r) => Number((JSON.parse(r.ref!) as BatchRef).txIndex) === executed + 1);
+      return { pending: `inner ${executed + 1} of batch #${batchIndex} (${blocking ? `${blocking.kind} of ${blocking.mint}` : "no row"}) must execute first; this is inner ${txIndex}` };
+    }
+    return this.executeBatchInner(id, ref, build);
+  }
+
+  private async executeBatchInner(id: ClaimId, ref: BatchRef, build: ClaimBuilder): Promise<Advance> {
+    const batchIndex = BigInt(ref.batchIndex);
+    const txIndex = Number(ref.txIndex);
+    const inner = await this.readInner(batchIndex, txIndex);
+    if (inner === "absent") throw new Error(`inner ${txIndex} of batch #${batchIndex} has no account although the batch is approved and it is next`);
+    const ixs = resolveStoredMessage(inner.message);
+    const stored = fingerprint(ixs);
+    const now = fingerprint(resolveInstructions((await build()).claimIxs));
+    const { unknown } = decodeClaimReceivers(ixs);
+    if (stored !== ref.fingerprint || stored !== now || unknown.length > 0) {
+      throw new Error(`inner ${txIndex} of batch #${batchIndex} was approved but its message is not the one this keeper added (stored ${stored.slice(0, 12)}, added ${ref.fingerprint.slice(0, 12)}, current ${now.slice(0, 12)}); refusing to execute`);
+    }
+    if (inner.message.addressTableLookups.length > 0 || inner.ephemeralSignerBumps.length > 0) throw new Error(`inner ${txIndex} of batch #${batchIndex} uses address lookups or ephemeral signers, which this pad never adds; refusing to execute`);
+    const { instruction, lookupTableAccounts } = await sqds.instructions.batchExecuteTransaction({
+      connection: this.conn, multisigPda: this.multisigPda, member: this.opts.keeper.publicKey, batchIndex, transactionIndex: txIndex,
+    });
+    if (lookupTableAccounts.length > 0) throw new Error(`inner ${txIndex} of batch #${batchIndex} needs lookup tables; refusing to execute`);
+    const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: BATCH_EXECUTE_CU }), instruction);
+    const { sig, raw } = await signAndPersist(id, tx, [], "execute", null, "replace"); // durable, BEFORE broadcasting
+    await broadcastAndConfirm(raw, sig);
+    return { sig };
+  }
+
+  /**
+   * After the coin loop: once the round's batch is over (Executed, Rejected, Cancelled, or stale and never approved), closes
+   * its inner accounts from the last to the first (the program's order) and then the batch and proposal accounts, rent to the
+   * multisig's rent collector (the keeper). Needs no rows. A batch still Active or Approved is left alone.
+   */
+  private async finishBatchRound(epochId: string): Promise<void> {
+    const meta = this.readBatchMeta(epochId);
+    if (!meta) return;
+    const batchIndex = BigInt(meta.batchIndex);
+    const [proposalPda] = sqds.getProposalPda({ multisigPda: this.multisigPda, transactionIndex: batchIndex });
+    const proposal = await this.readProposal(proposalPda);
+    const batch = await this.readBatch(batchIndex);
+    if (proposal === "absent" && batch === "absent") {
+      if (await this.landedHere(meta.createSig)) db.deleteMeta(batchMetaKey(epochId)); // closed already (by anyone); a behind node keeps the meta
+      return;
+    }
+    if (proposal === "absent" || batch === "absent") return;
+    const ms = await sqds.accounts.Multisig.fromAccountAddress(this.conn, this.multisigPda);
+    const kind = proposal.status.__kind;
+    const stale = batchIndex <= BigInt(ms.staleTransactionIndex.toString()) && kind !== "Approved" && kind !== "Executing" && kind !== "Executed";
+    const draftEmpty = kind === "Draft" && batch.size === 0;
+    if (!(kind === "Executed" || kind === "Rejected" || kind === "Cancelled" || stale || draftEmpty)) return;
+    if (draftEmpty && !stale) {
+      // an empty draft cannot be closed while it is Draft and current (the program allows only finished or stale ones): the next member change makes it stale
+      console.error(`batch #${batchIndex} for ${epochId} is an empty draft; it closes once stale`);
+      return;
+    }
+    const rentCollector = ms.rentCollector!;
+    for (let hi = batch.size; hi >= 1; hi -= CLOSE_PER_TX) {
+      const ixs: TransactionInstruction[] = [];
+      for (let i = hi; i > Math.max(0, hi - CLOSE_PER_TX); i--) {
+        if ((await this.readInner(batchIndex, i)) === "absent") continue;
+        ixs.push(sqds.instructions.vaultBatchTransactionAccountClose({ multisigPda: this.multisigPda, rentCollector, batchIndex, transactionIndex: i }));
+      }
+      if (ixs.length > 0) await this.sendKeeper(ixs);
+    }
+    await this.sendKeeper([sqds.instructions.batchAccountsClose({ multisigPda: this.multisigPda, rentCollector, batchIndex })]);
+    db.deleteMeta(batchMetaKey(epochId));
   }
 
   /**
@@ -474,27 +1030,34 @@ export class SquadsVaultFeeClaimer implements FeeClaimer {
    * or another member's. null when none landed. Any transaction that merely names the proposal, or executes some other
    * multisig's transaction while naming it, is not it (audit S6-A3).
    */
-  private async findExecutionSig(proposalPda: PublicKey): Promise<{ sig: string | null; complete: boolean }> {
-    const executeDisc = createHash("sha256").update("global:vault_transaction_execute").digest().subarray(0, 8);
+  private async findExecutionSig(
+    address: PublicKey, discName = "vault_transaction_execute", mustName: PublicKey[] = [this.multisigPda, address],
+  ): Promise<{ sig: string | null; complete: boolean; multiple?: boolean }> {
+    const executeDisc = createHash("sha256").update(`global:${discName}`).digest().subarray(0, 8);
     // The whole history, newest first, a page at a time (the hostile review of S6-A2: anyone can send transactions that
     // merely name the PDA; one page of 25 let a few of them hide the execute). `complete` says the history was read to its
     // end; a history longer than the cap is never a reason to forget a claim.
     let before: string | undefined;
     let scanned = 0;
     while (scanned < EXECUTION_SEARCH_MAX_SIGNATURES) {
-      const sigs = await this.conn.getSignaturesForAddress(proposalPda, { before, limit: EXECUTION_SEARCH_PAGE }, "confirmed");
+      const sigs = await this.conn.getSignaturesForAddress(address, { before, limit: EXECUTION_SEARCH_PAGE }, "confirmed");
       for (const s of sigs) {
         if (s.err) continue;
         const tx = await this.conn.getTransaction(s.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
         if (!tx) continue;
         const keys = tx.transaction.message.getAccountKeys({ accountKeysFromLookups: tx.meta?.loadedAddresses });
         const all = keys.staticAccountKeys.concat(keys.accountKeysFromLookups?.writable ?? [], keys.accountKeysFromLookups?.readonly ?? []);
-        const hit = tx.transaction.message.compiledInstructions.some((ix) => {
-          if (!all[ix.programIdIndex]?.equals(sqds.PROGRAM_ID) || !Buffer.from(ix.data).subarray(0, 8).equals(executeDisc)) return false;
+        const executes = tx.transaction.message.compiledInstructions.filter((ix) => all[ix.programIdIndex]?.equals(sqds.PROGRAM_ID) && Buffer.from(ix.data).subarray(0, 8).equals(executeDisc));
+        const hit = executes.some((ix) => {
           const named = ix.accountKeyIndexes.map((i) => all[i]);
-          return named.some((k) => k?.equals(this.multisigPda)) && named.some((k) => k?.equals(proposalPda));
+          return mustName.every((m) => named.some((k) => k?.equals(m)));
         });
-        if (hit) return { sig: s.signature, complete: true };
+        if (hit) {
+          // every execute of this kind in the transaction must be THIS one: a transaction executing two inner transactions of the
+          // same batch moves two coins' ZEC, and getTokenBalanceDelta measures the whole transaction
+          const multiple = executes.length > 1 && executes.some((ix) => !ix.accountKeyIndexes.map((i) => all[i]).some((k) => k?.equals(address)));
+          return { sig: s.signature, complete: true, multiple };
+        }
       }
       scanned += sigs.length;
       if (sigs.length < EXECUTION_SEARCH_PAGE) return { sig: null, complete: true };

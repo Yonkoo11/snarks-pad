@@ -1,0 +1,55 @@
+F-032 run N=20 at 20260930T205538Z (zebrad 6.4.2, zainod 0.10.0)
+operator funded: Ironwood Spendable: 12.50000000 REG
+recipients: 20 wallets initialised, ZIP-321 URI length 4979 chars
+pay (propose+build+prove+broadcast) wall time: 7.4 s
+txid: c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677
+mined in block height: 104  confirmations: 1
+tx version: 6  size bytes: 69130
+transparent vin/vout: 0/0  sapling spends/outputs: 0/0
+ironwood actions: 21  (old-pool orchard actions: 0)
+ironwood valueBalanceZat (= fee, shielded->shielded): 105000
+ZIP-317 fee for 21 actions: 105000
+r0 @1 conf: expected 100000 zats, own wallet decrypted Ironwood note of 100000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r1 @1 conf: expected 101000 zats, own wallet decrypted Ironwood note of 101000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r2 @1 conf: expected 102000 zats, own wallet decrypted Ironwood note of 102000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r3 @1 conf: expected 103000 zats, own wallet decrypted Ironwood note of 103000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r4 @1 conf: expected 104000 zats, own wallet decrypted Ironwood note of 104000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r5 @1 conf: expected 105000 zats, own wallet decrypted Ironwood note of 105000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r6 @1 conf: expected 106000 zats, own wallet decrypted Ironwood note of 106000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r7 @1 conf: expected 107000 zats, own wallet decrypted Ironwood note of 107000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r8 @1 conf: expected 108000 zats, own wallet decrypted Ironwood note of 108000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r9 @1 conf: expected 109000 zats, own wallet decrypted Ironwood note of 109000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r10 @1 conf: expected 110000 zats, own wallet decrypted Ironwood note of 110000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r11 @1 conf: expected 111000 zats, own wallet decrypted Ironwood note of 111000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r12 @1 conf: expected 112000 zats, own wallet decrypted Ironwood note of 112000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r13 @1 conf: expected 113000 zats, own wallet decrypted Ironwood note of 113000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r14 @1 conf: expected 114000 zats, own wallet decrypted Ironwood note of 114000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r15 @1 conf: expected 115000 zats, own wallet decrypted Ironwood note of 115000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r16 @1 conf: expected 116000 zats, own wallet decrypted Ironwood note of 116000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r17 @1 conf: expected 117000 zats, own wallet decrypted Ironwood note of 117000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r18 @1 conf: expected 118000 zats, own wallet decrypted Ironwood note of 118000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+r19 @1 conf: expected 119000 zats, own wallet decrypted Ironwood note of 119000 zats in c725356469ceb2ba7653fe2cf67af8423270f8411895bf3551a964eca9125677 [ok]
+recipients whose own wallet found their exact Ironwood note (1 confirmation): 20 / 20
+r0 @11 confs: Ironwood spendable 100000 zats [ok]
+r1 @11 confs: Ironwood spendable 101000 zats [ok]
+r2 @11 confs: Ironwood spendable 102000 zats [ok]
+r3 @11 confs: Ironwood spendable 103000 zats [ok]
+r4 @11 confs: Ironwood spendable 104000 zats [ok]
+r5 @11 confs: Ironwood spendable 105000 zats [ok]
+r6 @11 confs: Ironwood spendable 106000 zats [ok]
+r7 @11 confs: Ironwood spendable 107000 zats [ok]
+r8 @11 confs: Ironwood spendable 108000 zats [ok]
+r9 @11 confs: Ironwood spendable 109000 zats [ok]
+r10 @11 confs: Ironwood spendable 110000 zats [ok]
+r11 @11 confs: Ironwood spendable 111000 zats [ok]
+r12 @11 confs: Ironwood spendable 112000 zats [ok]
+r13 @11 confs: Ironwood spendable 113000 zats [ok]
+r14 @11 confs: Ironwood spendable 114000 zats [ok]
+r15 @11 confs: Ironwood spendable 115000 zats [ok]
+r16 @11 confs: Ironwood spendable 116000 zats [ok]
+r17 @11 confs: Ironwood spendable 117000 zats [ok]
+r18 @11 confs: Ironwood spendable 118000 zats [ok]
+r19 @11 confs: Ironwood spendable 119000 zats [ok]
+recipients showing that exact amount as Ironwood SPENDABLE (11 confirmations): 20 / 20
+operator after payout: Ironwood Spendable: 12.47705000 REG
+evidence file: ~/Projects/snarks-launchpad/probe/zcash-batch/evidence/run-N20-20260930T205538Z.txt

@@ -91,7 +91,7 @@ describe.if(await validatorUp())("claims against the real DBC program (live vali
     const { coin } = await launchCoin("20000000");
     expect(coin.status).toBe("launched");
     expect(coin.configId).toBe(cfg.configId);
-    expect(await accrued(coin.poolId!)).toBe(160_000n); // 1% of 20,000,000 = 200,000; Meteora keeps 20%
+    expect(await accrued(coin.poolId!)).toBe(120_000n); // 1% of 20,000,000 = 200,000; Meteora keeps 20%, the creator's 25% of the rest (policy 2026-10-28), the partner 60%
   });
 
   slow("a crash after signing (before broadcast) resumes with the same signed bytes; the amount ignores unrelated ZEC arriving in the same account", async () => {
@@ -136,7 +136,7 @@ describe.if(await validatorUp())("claims against the real DBC program (live vali
   slow("claimCoinFees sends nothing when nothing has accrued, and a second epoch claims only what accrued since", async () => {
     const { coin, creator } = await launchCoin("20000000");
     const claimer = loadFeeClaimer();
-    expect(await claimCoinFees(epochId(), coin, claimer)).toBe(160_000n);
+    expect(await claimCoinFees(epochId(), coin, claimer)).toBe(120_000n);
     const idle = epochId();
     expect(await claimCoinFees(idle, coin, claimer)).toBe(0n);
     expect(db.getClaimProgress(idle, coin.mint, "trading")).toBeNull(); // no transaction was sent
@@ -144,19 +144,19 @@ describe.if(await validatorUp())("claims against the real DBC program (live vali
     const { txBase64, quote } = await buildTradeTx({ wallet: creator.publicKey.toBase58(), mint: coin.mint, side: "buy", amount: "10000000", slippageBps: 100 });
     expect(quote.feeZec).toBe("100000"); // the quote reports the whole 1% fee on a curve buy
     await send(txBase64, creator);
-    expect(await claimCoinFees(epochId(), coin, claimer)).toBe(80_000n); // 1% of 10,000,000 = 100,000; 80% of it
+    expect(await claimCoinFees(epochId(), coin, claimer)).toBe(60_000n); // 1% of 10,000,000 = 100,000; the partner keeps 60% of the whole fee (Meteora 20%, creator 20%)
   });
 
   slow("fees below the minimum claim size are left in the pool, and are claimed together once they add up", async () => {
-    const { coin, creator } = await launchCoin("500000"); // 1% of 500,000 = 5,000; partner 80% = 4,000, under the 10,000 minimum
+    const { coin, creator } = await launchCoin("500000"); // 1% of 500,000 = 5,000; partner 60% = 3,000, under the 10,000 minimum
     const claimer = loadFeeClaimer();
-    expect(await accrued(coin.poolId!)).toBe(4_000n);
+    expect(await accrued(coin.poolId!)).toBe(3_000n);
     const early = epochId();
     expect(await claimCoinFees(early, coin, claimer)).toBe(0n);
     expect(db.getClaimProgress(early, coin.mint, "trading")).toBeNull(); // no transaction, no owner approval for dust
-    const { txBase64 } = await buildTradeTx({ wallet: creator.publicKey.toBase58(), mint: coin.mint, side: "buy", amount: "1000000", slippageBps: 100 });
-    await send(txBase64, creator); // another 8,000 for the partner: 12,000 in all
-    expect(await claimCoinFees(epochId(), coin, claimer)).toBe(12_000n);
+    const { txBase64 } = await buildTradeTx({ wallet: creator.publicKey.toBase58(), mint: coin.mint, side: "buy", amount: "2000000", slippageBps: 100 });
+    await send(txBase64, creator); // 1% of 2,000,000 = 20,000, partner 60% = 12,000 more: 15,000 in all, over the 10,000 minimum
+    expect(await claimCoinFees(epochId(), coin, claimer)).toBe(15_000n);
   });
 
   slow("reconcileMigration leaves a coin whose curve is not full alone", async () => {

@@ -64,7 +64,7 @@ describe("launched", () => {
     expect(r.body.launched.map((c: { mint: string }) => c.mint)).toEqual([newer, handedOver, older]);
     expect(r.body.launched[0]).toEqual({
       mint: newer, name: `Wallet ${run}`, symbol: "NEW", imageUrl: `https://pad.test/i/${run}.png`, creator: a, creatorWallet: a,
-      stage: "graduated", createdAt: at(30), feeBps: 400, creatorShareBps: 6000, status: "launched",
+      stage: "graduated", createdAt: at(30), feeBps: 400, creatorShareBps: 4000, status: "launched",
     });
     expect(r.body.launched[1]).toMatchObject({ mint: handedOver, creator: b, creatorWallet: a, stage: "curve", feeBps: 200, creatorShareBps: 4000 }); // the pad's record names a as who is paid
     expect(r.body.launched[2]).toMatchObject({ mint: older, creator: a, creatorWallet: a, feeBps: 100, creatorShareBps: 0 }); // the 1% tier has no creator share

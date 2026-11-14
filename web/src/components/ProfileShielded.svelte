@@ -15,20 +15,20 @@
   <h2 class="h3" id="sd-h">Shielded delivery</h2>
   {#if status === null}
     <p>Whether this wallet gets its rewards shielded is private: the pad shows it only to you, after you sign.</p>
-    <button class="btn" type="button" onclick={() => shieldedView.read(address)} disabled={shieldedView.busy}>{shieldedView.busy ? 'Waiting for your wallet…' : 'Show my settings'}</button>
+    <button class="btn" type="button" onclick={() => shieldedView.read(address)} disabled={shieldedView.busy}>{shieldedView.busy ? 'Waiting for your wallet…' : 'Show my shielded address'}</button>
     <p class="muted small">One signature, no transaction, no fee. Your wallet shows the exact text first.</p>
     {#if shieldedView.error}<p class="error">{shieldedView.error}</p>{/if}
   {:else if status.optedIn}
-    <p>Shielded delivery is <strong>on</strong>. Your rewards go to <span class="mono">{status.zcashAddressMasked}</span> as native ZEC, in one batch about once a week (rounds run every 48 hours; shielded shares wait for the weekly batch).</p>
+    <p>Shielded delivery is <strong>on</strong>. Your rewards go to <span class="mono">{status.zcashAddressMasked}</span> as native ZEC, in one batch about once a week (rounds run about once a day; shielded shares wait for the weekly batch).</p>
     {#if pending > 0n}
       <p class="muted">Waiting for the next weekly batch: <span class="mono">{zec(pending, 6)} ZEC</span>. A share is held until it reaches <span class="mono">0.001 ZEC</span>, then goes out in the next batch; nothing is lost while it waits.</p>
     {:else}
       <p class="muted">Nothing is waiting for the next weekly batch.</p>
     {/if}
-    <a class="btn" href="#/shielded">Change or stop delivery</a>
+    <a class="btn" href="/shielded">Change or stop delivery</a>
   {:else}
     <p>Shielded delivery is <strong>off</strong>. Rewards arrive as Solana ZEC in this wallet.</p>
-    <a class="btn primary" href="#/shielded">Get them shielded</a>
+    <a class="btn primary" href="/shielded">Get them shielded</a>
   {/if}
 </section>
 

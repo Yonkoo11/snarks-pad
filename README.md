@@ -2,17 +2,19 @@
 
 # SNARKS pad
 
-![engine tests](https://img.shields.io/badge/engine%20tests-1450%20of%201450%20pass%2C%202026--10--07-3fb950)
-![fast lane](https://img.shields.io/badge/fast%20lane-823%20pass%2C%204%20fail%20on%20missing%20private%20fixtures%2C%202026--10--12-dfb317)
-![web check](https://img.shields.io/badge/web%20check-0%20errors%20in%20171%20files-121212)
-![mainnet](https://img.shields.io/badge/mainnet%20rounds-2%20paid%2C%202026--10--12-3fb950)
+[![CI](https://github.com/Yonkoo11/snarks-pad/actions/workflows/ci.yml/badge.svg)](https://github.com/Yonkoo11/snarks-pad/actions/workflows/ci.yml)
+![engine fast lane](https://img.shields.io/badge/engine%20fast%20lane-1075%20pass%2C%200%20fail%2C%202026--11--12-3fb950)
+![web tests](https://img.shields.io/badge/web%20tests-325%20pass%2C%202026--11--13-3fb950)
+![mainnet rounds](https://img.shields.io/badge/mainnet%20rounds-26%20paid%2C%20last%202026--11--10-3fb950)
 [![live](https://img.shields.io/badge/live-snarks.fun-3fb950)](https://snarks.fun)
 
 ### Coins on Meteora that pay their holders in ZEC, shielded if you opt in.
 
-**A Solana launchpad on Meteora's Dynamic Bonding Curve where every coin is quoted in ZEC. Each trade pays a 1% fee; 10% of it goes to the coin's holders every 48 hours as Solana ZEC, or as native ZEC in their own shielded Zcash wallet if they opt in once. The first mainnet round ran on 2026-10-07 (two vault claims, one bridge swap, one shielded batch). The second ran on 2026-10-12: 47 holder payouts of 3,073,969 zats in total as Solana ZEC across three coins; shares under 5,000 zats carried to the next round, and shares up to 30,000 zats carried for wallets that have no ZEC token account yet.**
+**A Solana launchpad on Meteora's Dynamic Bonding Curve where every coin is quoted in ZEC. Each trade pays a 1% fee; a quarter of it goes to the coin's holders, in payout rounds, as Solana ZEC, or as native ZEC in their own shielded Zcash wallet if they opt in once. 26 mainnet rounds have paid 4.194 ZEC in 3,452 payments, 0.4634 ZEC of it shielded in 12 batches (the Payouts page, 2026-11-12).**
 
-**[ Live ↗ ](https://snarks.fun)** · **[ Test site, free test money ↗ ](https://test.snarks.fun)** · **[ Verify it yourself ↗ ](#verify-it-yourself-in-90-seconds)** · **[ The receipt ↗ ](https://mainnet.zcashexplorer.app/transactions/63a85230d6cef5a5465b3d9a34327de89f8c63c47a5a6b8e01e31004ca7d961c)** · **[ Payouts page ↗ ](https://snarks.fun/#/treasury)**
+<img src="assets/readme/home-1440.png" alt="The SNARKS pad home page on mainnet: ZEC paid to holders so far, the pot for the next round, the latest round and the live trades" width="100%">
+
+**[ Live ↗ ](https://snarks.fun)** · **[ Test site, free test money ↗ ](https://test.snarks.fun)** · **[ Verify it yourself ↗ ](#verify-it-yourself-in-90-seconds)** · **[ Payouts page ↗ ](https://snarks.fun/#/treasury)** · **[ API ↗ ](docs/API.md)**
 
 Built for the Colosseum Crypto World's Fair (Zcash track) and the Superteam Meteora DBC sidetrack.
 
@@ -20,13 +22,17 @@ Built for the Colosseum Crypto World's Fair (Zcash track) and the Superteam Mete
 
 ---
 
-## ▶ Demo
+## The product
 
-*The test site on devnet, as captured on 2026-10-05. Every screen is the real app against a real devnet pool and a Zcash testnet wallet.*
+*Real captures of snarks.fun on mainnet, 2026-11-12, light theme. They are rebuilt by `node scripts/readme-images.cjs`.*
 
-| The market page at 1440 px (devnet coins, fees paid so far) | The shielded opt-in page at phone width (connect, paste a Zcash address, sign) | The payouts page at 1440 px (one round's Solana ZEC payouts and its shielded batch, with transaction ids) |
-|---|---|---|
-| ![The market page of the test site at 1440 px](docs/stills/home-devnet-1440.png) | ![The shielded opt-in page of the test site at 390 px](docs/stills/shielded-devnet-390.png) | ![The payouts page of the test site at 1440 px](docs/stills/treasury-devnet-1440.png) |
+| The $SNARKS coin page: fee tier, mint, buy and sell | The payouts page: totals, the latest shielded batch, where each trade's fee goes |
+|---|---|
+| <img src="assets/readme/coin-1440.png" alt="The $SNARKS coin page at 1440 px with its buy box" width="100%"> | <img src="assets/readme/payouts-1440.png" alt="The payouts page at 1440 px with the latest shielded batch" width="100%"> |
+
+| The launch page: what a coin costs and what it pays, from a Solana wallet or a Zcash wallet | The shielded opt-in page at phone width |
+|---|---|
+| <img src="assets/readme/launch-1440.png" alt="The launch page at 1440 px with the fee preview card" width="100%"> | <img src="assets/readme/shielded-390.png" alt="The shielded opt-in page at 390 px" width="320"> |
 
 ---
 
@@ -34,7 +40,7 @@ Built for the Colosseum Crypto World's Fair (Zcash track) and the Superteam Mete
 
 - [The problem](#the-problem)
 - [What SNARKS pad is](#what-snarks-pad-is)
-- [Verify it yourself in 90 seconds](#verify-it-yourself-in-90-seconds)
+- [Verify it yourself](#verify-it-yourself-in-90-seconds)
 - [What's real, and what we deliberately did not claim](#whats-real-and-what-we-deliberately-did-not-claim)
 - [Architecture](#architecture)
 - [How it works](#how-it-works)
@@ -42,7 +48,7 @@ Built for the Colosseum Crypto World's Fair (Zcash track) and the Superteam Mete
 - [Tech stack](#tech-stack)
 - [Project layout](#project-layout)
 - [Run it locally](#run-it-locally)
-- [Tests](#tests)
+- [Tests and CI](#tests-and-ci)
 - [Security review](#security-review)
 - [License](#license)
 
@@ -50,7 +56,7 @@ Built for the Colosseum Crypto World's Fair (Zcash track) and the Superteam Mete
 
 ## The problem
 
-- **ZEC rewards from memecoins stay on Solana.** About 86,000 Solana wallets have received ZEC as holder rewards from ZEC-paired coins (about 9,400 ZEC), and bridging from those wallets is close to zero (Zcash community forum, 2026-09-24).
+- **ZEC rewards from memecoins stay on Solana.** ZEC-paired memecoins already pay holder rewards in ZEC on Solana (ZCAT alone reported more than 2,320 ZEC paid out by September 2026), and it stays in Solana wallets unless the holder bridges it out.
 - **The way out is manual.** A holder who wants shielded ZEC does a bridge swap by hand after every payout, and each swap pays the bridge's withdraw fee (32,000 zats, measured 2026-09-27), which is larger than many small rewards.
 - **Nothing delivers the rewards shielded for them.** Every other holder bridges by hand or trusts a custodian.
 
@@ -67,8 +73,8 @@ A launchpad and a payout engine. The loop:
 </div>
 
 1. **Launch.** A creator launches a coin on Meteora DBC quoted in Solana ZEC. The fee tier, name and image are fixed at launch. The config's fee scheduler is a five-second launch window (99% in the first second, falling to the tier fee), and every launch carries the pad's common signer so trading terminals can attribute it.
-2. **Trade.** Buys and sells on the bonding curve pay the tier fee in ZEC: 20% to Meteora, the rest claimed by the pad and split 12.5% to holders and 87.5% to the team (policy since 2026-10-12; 75/25 before). On the 1% tier a trade pays holders 0.10% and the team 0.70%. At graduation the pool migrates to DAMM v2 with all liquidity permanently locked.
-3. **Claim.** Every 48 hours the keeper samples holders six times at random moments, then claims each coin's fees through a 2-of-3 Squads vault (the DAMM v2 position fee after graduation).
+2. **Trade.** Buys and sells on the bonding curve pay the tier fee in ZEC: 20% to Meteora, the rest claimed by the pad and split so holders get 25% of the whole fee (policy since 2026-10-31; 12.5/87.5 from 2026-10-12, 75/25 before). On the 1% tier a trade pays holders 0.25%, the creator 0.20% and the team 0.35%; the full table for every level is under Fee split. At graduation the pool migrates to DAMM v2 with all liquidity permanently locked.
+3. **Claim.** Once per round (the keeper is set to run every 24 hours, the code default is 48; the 26 rounds so far were started by hand, one to several days apart) the keeper samples holders six times at random moments, then claims each coin's fees through a 2-of-3 Squads vault (the DAMM v2 position fee after graduation).
 4. **Swap.** Once a week the opted-in holders' share is swapped from Solana ZEC to native ZEC through NEAR's 1Click bridge into the pad's Zcash treasury. A refused or refunded swap carries the share to the next shielded round; it never falls back to the public rail.
 5. **Pay.** Holders who did not opt in get Solana ZEC every round. Opted-in holders get one Orchard transaction a week from the treasury, up to 350 recipients a transaction. The public sees that a batch was paid, not which address got what.
 
@@ -76,51 +82,58 @@ A launchpad and a payout engine. The loop:
 
 ## Verify it yourself in 90 seconds
 
-No wallet, no key and no chain are needed for the first four lines; the test suite needs Bun. Every expected result below was produced by a run on 2026-10-12 before it was written here.
+No wallet, no key and no chain are needed for the first four lines; the test suite needs Bun. Every expected result below was produced by a run on 2026-11-12 (coin count re-read 2026-11-13) before it was written here.
 
 ```bash
-# 1. The mainnet instance: payouts running, two rounds recorded
-curl -s https://snarks.fun/api/treasury | jq '{lastEpochAt, nextEpochAt, paused, zcashNetwork}'
-# → {"lastEpochAt":"2026-10-12T07:58:27.676Z","nextEpochAt":"2026-10-14T07:58:27.676Z","paused":false,"zcashNetwork":"main"}
+# 1. The mainnet instance: payouts running, the last round recorded
+curl -s https://snarks.fun/api/treasury | jq -c '{lastEpochAt, paused, zcashNetwork}'
+# → {"lastEpochAt":"2026-11-10T21:32:35.330Z","paused":false,"zcashNetwork":"main"}
 
-# 2. The fee tiers and the common launch signer the terminals attribute launches to
-curl -s https://snarks.fun/api/tiers | jq '{tiers: (.tiers|length), launchpadSigner, quoteMint}'
+# 2. What has been paid so far, in zats (1 ZEC = 100,000,000 zats)
+curl -s https://snarks.fun/api/stats | jq -c '{coins, graduated, optIns, paidSolanaZats, paidShieldedZats}'
+# → {"coins":41,"graduated":2,"optIns":38,"paidSolanaZats":"373067574","paidShieldedZats":"46338579"}
+#   373,067,574 + 46,338,579 = 419,406,153 zats = 4.194 ZEC, the figure on the Payouts page
+
+# 3. Every round, each with its transactions
+curl -s https://snarks.fun/api/epochs | jq '.epochs | length'
+# → 26
+
+# 4. The fee tiers and the common launch signer the terminals attribute launches to
+curl -s https://snarks.fun/api/tiers | jq -c '{tiers: (.tiers|length), launchpadSigner, quoteMint}'
 # → {"tiers":5,"launchpadSigner":"GQgxCQnzCJQKYP8m5FyyGDVe33ysBmJWvghoVFBFDfmX","quoteMint":"A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS"}
 
-# 3. The test site: the same product on devnet with free test money
-curl -s https://test.snarks.fun/api/coins | jq '[.coins[].symbol]'
-# → ["BLUES","GREENS","SNARKS"]
-
-# 4. A shielded batch from this engine on Zcash mainnet (two outputs, 2026-10-01)
+# 5. A shielded batch from this engine on Zcash mainnet (two outputs, 2026-10-01)
 open https://mainnet.zcashexplorer.app/transactions/63a85230d6cef5a5465b3d9a34327de89f8c63c47a5a6b8e01e31004ca7d961c
-# → height 3,502,208; the engine's own bridge swap landed as tx d826f2d9747992fbb242f40d5705359db75e3b56bd522175a75cfa416bc96643 at height 3,502,669
+# → height 3,502,208
 
-# 5. The fast test lane (no chain, about three minutes)
-git clone https://github.com/Yonkoo11/snarks-pad && cd snarks-pad/engine && bun install && bun run test
-# → 823 pass, 3 skip, 4 fail, 3 errors, 77 files (2026-10-12)
-# the 7 non-passes read private review and probe records that are not in this repo
-# (config-create, near1click-api, ops-time-sync, s6-product-orphans, tiers); all 67 of those tests pass in the private tree
+# 6. The fast test lane (no chain)
+git clone https://github.com/Yonkoo11/snarks-pad && cd snarks-pad/engine && bun install && bun run test:fast
+# → 1075 pass, 0 fail, 95 files (2026-11-12)
 ```
 
-What this proves: the mainnet engine is running on the code in this repository, the fee tiers and the signer are live, the shielded batch rail has paid real outputs on Zcash mainnet, and the money-path tests pass without a chain. What it does not prove: that a shielded batch has reached an outside holder (none has yet; the 47 payouts of 2026-10-12 went out as Solana ZEC, see the next section), or that the full chain lane passes on your machine (it needs the local validator and the Zcash regtest stack described under Tests).
+What this proves: the mainnet instance is running rounds, the ledger adds up to the figure on the site, the tiers and the signer are live, the shielded batch rail has paid real outputs on Zcash mainnet, and most of the money-path tests pass without a chain. What it does not prove: that every holder paid is independent of the team (the ledger does not separate team-owned wallets), or that the full chain lane passes today (last run 2026-10-07, see below).
 
 ---
+
 
 ## What's real, and what we deliberately did not claim
 
 | Capability | Status |
 |---|---|
-| **Engine tests** | Real. Full chain lane 1,450 pass, 0 fail, 131 files against a local validator with the real Meteora DBC, DAMM v2 and Squads programs and a Zcash regtest node (2026-10-07). Fast lane from a clean clone of this repo: 823 pass, 3 skip, 4 fail, 3 errors, 77 files (2026-10-12). The 7 non-passes are five files that read private review and probe records kept out of this repo; all 67 of their tests pass in the private tree. |
-| **A full mainnet round** | Real. 2026-10-07: two Squads claims approved by the owner, one 1Click swap (230,081 zats in, 205,081 out), one shielded batch to the two wallets that had opted in. The second round, 2026-10-12: three coins claimed (29,383,804 zats), 47 holder payouts of 3,073,969 zats in total as Solana ZEC in six batches, shares under 5,000 zats carried (and shares up to 30,000 zats for wallets with no ZEC token account yet), no shielded batch. Both are listed on the Payouts page. |
-| **The shielded batch rail on Zcash mainnet** | Real. One batch of two outputs (tx 63a85230…, height 3,502,208) and the engine's own bridge swap (tx d826f2d9…, height 3,502,669). Batches of 20, 100 and 625 recipients measured on regtest; the engine caps a transaction at 350. |
-| **Graduation and the DAMM v2 position fee** | Migration real on mainnet: $SNARKS filled its curve on 2026-10-11 and moved to its DAMM v2 pool. The position-fee claim from that pool has not run on mainnet yet; it runs in the chain lane. |
-| **Load** | Measured on the test site, 2026-10-08: 400 reads at concurrency 25, all 200, p50 1.1 s, p95 2.6 s. Bursts of 30 launch builds or 80 trade builds from one address: the per-address cap refuses 20, the rest get 503 while the devnet RPC recovers. |
-| Public coins on mainnet | Yes, since 2026-10-11: $SNARKS, launched by the team, and four coins launched by other wallets. The two coins from round 1 are the team's rehearsal coins. |
-| Outside holders paid | Yes: 47 holder payouts in Solana ZEC went out on 2026-10-12. No outside wallet has received a shielded batch yet; the two shielded outputs of 2026-10-07 went to the team's own wallets. |
+| **Engine fast lane** | 1075 pass, 0 fail, 95 files (2026-11-12). Two failures found that day were fixed at the cause: with no config recorded, a new launch's creator share fell back to the old 1% setup (none) instead of the tier's spec (20% of the fee); and one test assumed an empty pad while earlier files left carried shares in the shared test database, so it now starts by clearing them (a precondition added, the assertions are unchanged). |
+| **Engine full chain lane** | 1,450 pass, 0 fail, 131 files against a local validator with the real Meteora DBC, DAMM v2 and Squads programs and a Zcash regtest node, on 2026-10-07. Not re-run since; the engine has changed since then. |
+| **Type checks** | Engine `typecheck`: 0 errors. Web `check`: 0 errors, 0 warnings (test files are left to `bun test`, which the type checker has no types for). Web tests: 325 pass, 0 fail, 37 files; web build passes (2026-11-12). |
+| **Mainnet payouts** | Real. 26 rounds, 4.194 ZEC in 3,452 payments, 0.4634 ZEC shielded in 12 batches; the latest round (#26, 2026-11-10) paid 0.0516 ZEC as Solana ZEC to 88 wallets and 0.0097 ZEC in one shielded batch to 9 addresses. Every round lists its transactions on the Payouts page. |
+| **The shielded batch rail on Zcash mainnet** | Real. First batch of two outputs (tx 63a85230…, height 3,502,208) and the engine's own bridge swap (tx d826f2d9…, height 3,502,669). Batches of 20, 100 and 625 recipients measured on regtest; the engine caps a transaction at 350. |
+| **Graduation** | Real on mainnet: $SNARKS filled its curve on 2026-10-11 and moved to its DAMM v2 pool; 2 of 41 coins have graduated. |
+| **Launching from a Zcash wallet** | Live on the launch page (the "From a Zcash wallet" tab); $PROOF was launched that way on 2026-11-11. |
+| **Load** | Measured on the test site, 2026-10-08, not repeated: 400 reads at concurrency 25, all 200, p50 1.1 s, p95 2.6 s. |
+| Public coins on mainnet | Yes: 41 (40 on 2026-11-12), since 2026-10-11, launched by the team and by other wallets. |
+| Holders paid independent of the team | Not separated. The ledger and the Payouts page do not mark which paid wallets belong to the team. |
 | Trading-terminal listing | Not yet. The common launch signer is live; listings follow traction. |
 | Outside security audit | Not claimed. Five internal review rounds with static analysis and manual passes are summarised in [SECURITY.md](SECURITY.md). |
-| Continuous integration | Not set up. The badges above carry numbers from runs made on 2026-10-07 and 2026-10-12, with their dates. |
-| Demo video | In progress, not published. The stills above are real captures of the test site. |
+| Continuous integration | Set up in `.github/workflows/ci.yml` (engine typecheck and fast lane, web check, tests and build). It runs only once this repository is pushed; the same commands pass locally (2026-11-12), but no hosted run exists yet. |
+| Demo video | Not made. The stills above are real captures of the live site. |
 | "Anonymous" | Not claimed, anywhere. The site says what is hidden (receiving addresses, per-holder amounts) and what is not (Solana balances, the batch and its total). |
 
 ---
@@ -131,7 +144,7 @@ What this proves: the mainnet engine is running on the code in this repository, 
 flowchart TB
   web[web/: Svelte site] -->|GET /api/coins, /api/tiers, POST /api/coins/launch-cosign| api[engine/src/api.ts]
   api --> db[(SQLite: engine/src/db.ts)]
-  keeper[engine/src/epoch/engine.ts: one round every 48 h] --> db
+  keeper[engine/src/epoch/engine.ts: one round about every 24 h] --> db
   keeper -->|dbc/claim.ts: claim via the Squads vault| dbc[Meteora DBC and DAMM v2 on Solana]
   keeper -->|epoch/snapshotFile.ts: six samples per round| dbc
   keeper -->|swap/near1click.ts: weekly, Solana ZEC to native ZEC| bridge[NEAR 1Click]
@@ -148,13 +161,17 @@ The boundary between the site and the chain is `engine/src/api.ts`; between the 
 
 ### Fee split
 
-| Where a 1% trade fee goes | Share of the trade |
-|---|---|
-| Meteora | 0.20% |
-| Holders (12.5% of the pad's claim) | 0.10% |
-| Team (87.5% of the pad's claim) | 0.70% |
+| Fee level | Meteora | Creator | Holders | Team | Holders' part of the pad's claim |
+|---|---|---|---|---|---|
+| 1% | 0.20% | 0.20% | 0.25% | 0.35% | 41.67% |
+| 2% | 0.40% | 0.80% | 0.50% | 0.30% | 62.5% |
+| 4% | 0.80% | 1.60% | 1.00% | 0.60% | 62.5% |
+| 6% | 1.20% | 2.40% | 1.50% | 0.90% | 62.5% |
+| 10% | 2.00% | 4.00% | 2.50% | 1.50% | 62.5% |
 
-Tiers above 1% (2%, 4% and up) carry a creator share from the pad's claim, and a launcher may hand that share to a named wallet in the launch transaction. The 1% tier has no creator share and the API refuses a creator wallet on it.
+All figures are percent of the trade (of the whole fee: Meteora 20%; creator 20% on the 1% level and 40% above it; holders 25% on every level; team 35% on the 1% level and 15% above it). The holders' part of the pad's claim is 25% of the fee divided by what the pad claims after Meteora and the creator: 41.67% on the 1% level, 62.5% above it. On the 1% level the whole-number split gives holders 25.002% of the fee, never less than 25%. `web/test/fee-display.test.ts` checks this table against the engine's tier numbers.
+
+Every level carries a creator share (the creator's wallet claims it from the pool, before the pad claims the rest), and a launcher may hand that share to a named wallet in the launch transaction. Coins launched on the first 1% setup (including $SNARKS) have no creator share and the API refuses a creator wallet on them; the creator's locked pool share at 1% stays 0.
 
 ### Launch window
 
@@ -170,7 +187,7 @@ The launcher's own first buy inside the launch transaction pays the tier fee. An
 
 ### Payout cadence
 
-- Solana ZEC payouts every 48 hours; shielded payouts once a week, when the opted-in share covers the delivery reserve.
+- Solana ZEC payouts about every 24 hours on the live instance (`roundEveryMs` 86,400,000 in `/api/treasury`); shielded payouts every 7 days, when the opted-in share covers the delivery reserve.
 - Fees of a coin that nobody holds through a round are not claimed. Fees already held for such a coin wait 30 days, then a quarter goes to the team and the rest to the holders paid in that round.
 - A refused or refunded swap carries the opted-in share to the next shielded round. The only way out of the shielded rail is the holder switching it off.
 
@@ -219,13 +236,17 @@ engine/                  # the keeper and the HTTP API (Bun)
     swap/                # NEAR 1Click: quote, deposit, resume, loss cap
     zcash/               # zcash-devtool wrapper: wallet, batch payment, expired-tx detection
     db.ts                # SQLite schema and the crash-safe writes
-  test/                  # 138 files; the fast lane runs without a chain
-  scripts/               # local:up, seed, epoch, api, keeper, samples, pot-breakdown
+  test/                  # 161 files; the fast lane runs without a chain
+  scripts/               # local:up, seed, epoch, api, keeper, test-fast
 web/                     # the Svelte site: market, coin, launch, shielded, payouts, profile
   src/routes/
   src/components/
-ops/                     # provisioning, service units, instance update, backups (no instance data)
-docs/stills/             # the three captures above
+ops/                     # provisioning, service units, payout preflight and postflight, instance update, backups (no instance data)
+docs/API.md              # the public HTTP API
+assets/readme/           # the stills above, written by scripts/readme-images.cjs
+scripts/readme-images.cjs # captures the live site and frames each still
+.github/                 # CI workflow, pull request and issue templates
+.bun-version             # the Bun version CI and the team use
 SECURITY.md              # what was reviewed, what was fixed, what is not covered
 ```
 
@@ -248,15 +269,20 @@ The site runs with `cd web && bun install && bun run dev` against that API.
 
 ---
 
-## Tests
+## Tests and CI
 
 ```bash
 cd engine
-bun run test            # fast lane, no chain: 823 pass, 3 skip, 4 fail, 3 errors, 77 files (2026-10-12)
-bun run test:fast       # the same lane
+bun run typecheck       # engine type check
+bun run test:fast       # fast lane, no chain: 1075 pass, 0 fail, 95 files (2026-11-12)
+cd ../web
+bun run check           # svelte-check and tsc
+bun run test            # 325 pass, 0 fail, 37 files (2026-11-13)
 ```
 
-The full chain lane (`bun run e2e` with `bun run local:up` running) adds every test that needs the validator or the regtest node: 1,450 pass, 0 fail, 131 files on 2026-10-07. In a clean clone the fast lane shows 4 fails and 3 errors in five files (config-create, near1click-api, ops-time-sync, s6-product-orphans, tiers): they read internal review notes, a probe fixture and a runbook that are not published. All 67 tests in those files pass in the tree they were written against; the other 72 files pass here. It covers launch and co-sign, the launch window, claims through the vault, graduation and the DAMM v2 position fee, the holder samples, the swap state machine with refusals and refunds, batch payments and expired-transaction resend. Run one lane at a time; the lanes share a test database.
+The full chain lane (`bun run test` in `engine/` with `bun run local:up` running) adds every test that needs the validator or the regtest node: 1,450 pass, 0 fail, 131 files on 2026-10-07. It covers launch and co-sign, the launch window, claims through the vault, graduation and the DAMM v2 position fee, the holder samples, the swap state machine with refusals and refunds, batch payments and expired-transaction resend. Run one lane at a time; the lanes share a test database.
+
+CI (`.github/workflows/ci.yml`) runs the engine type check and fast lane and the web check, tests and build on every pull request and every push to `main`, with read-only permissions and pinned actions. The chain lane is not in CI; it needs the local validator and the Zcash tools.
 
 ---
 

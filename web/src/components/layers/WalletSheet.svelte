@@ -4,7 +4,7 @@
   // an address is not a person and the sheet never says who it is.
   import type { Coin, FeedTrade, Holders, PadMode, WalletProfile } from '../../lib/types'
   import { api, onMode } from '../../lib/api'
-  import { poolTrades, chainFromRecorded, walletActivity, type ChainTrade } from '../../lib/pool'
+  import { poolTrades, tradingPool, chainFromRecorded, walletActivity, type ChainTrade } from '../../lib/pool'
   import { walletParts } from '../../lib/layers.svelte'
   import { solanaAccountUrl } from '../../lib/explorer'
   import { profileHref } from '../../lib/profile'
@@ -30,7 +30,7 @@
       if (!live) return
       coin = c
       try {
-        if (mode === 'mainnet' && c.poolId) { trades = await poolTrades(c.poolId, m); source = 'chain' }
+        if (mode === 'mainnet' && c.poolId) { trades = await poolTrades(await tradingPool(m, c.poolId, c.stage), m); source = 'chain' }
         else { trades = chainFromRecorded((await api.trades({ mint: m, limit: 40 })).trades as FeedTrade[]); source = 'recorded' }
       } catch { trades = [] }
     }, () => {})
@@ -91,7 +91,7 @@
   {:else if launched.length === 0}<p class="muted">No coin launched from this wallet.</p>
   {:else}
     <p><span class="mono">{launched.length}</span> {launched.length === 1 ? 'coin' : 'coins'}, <span class="mono">{graduated}</span> graduated.</p>
-    <ul class="coins">{#each launched.slice(0, 8) as c (c.mint)}<li><a href="#/coin/{c.mint}">${c.symbol}</a> <span class="muted">{c.stage}, {ago(c.createdAt)}</span></li>{/each}</ul>
+    <ul class="coins">{#each launched.slice(0, 8) as c (c.mint)}<li><a href="/coin/{c.mint}">${c.symbol}</a> <span class="muted">{c.stage}, {ago(c.createdAt)}</span></li>{/each}</ul>
   {/if}
 </section>
 

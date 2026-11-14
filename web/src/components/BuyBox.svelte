@@ -5,7 +5,8 @@
   import { zec, tokens, toZats, short } from '../lib/format'
   import { wallet } from '../lib/wallet.svelte'
   import { referrer } from '../lib/referral'
-  import { readBalances, type Balances } from '../lib/holding'
+  import { readBalances, readSolBalance, type Balances } from '../lib/holding'
+  import { TRADE_NEEDS_SOL, shortOfSol } from '../lib/wallets'
   import { solanaTxUrl } from '../lib/explorer'
   import {
     BUY_PRESETS_ZEC, SELL_PRESETS_PCT, SLIPPAGE_PRESETS_BPS, SLIPPAGE_DEFAULT_BPS, SLIPPAGE_WARN_BPS, GET_ZEC_URL, ZEC_MINT_MAINNET,
@@ -15,6 +16,8 @@
   import CurveBar from './CurveBar.svelte'
   import WalletButton from './WalletButton.svelte'
   import Addr from './Addr.svelte'
+  import OnrampPanel from './OnrampPanel.svelte'
+  import OfframpPanel from './OfframpPanel.svelte'
 
   // The trade box of the coin page. A quote appears as soon as an amount is typed, wallet or not (v2.6 GET /coins/:mint/quote;
   // an engine without it falls back to asking for a wallet). With a wallet connected the engine builds the transaction with the
@@ -46,6 +49,9 @@
   let done = $state<string | null>(null)
   let doneSeen = $state(true) // false: sent, but Solana had not confirmed it when the page stopped watching
   let balances = $state<Balances>({ token: null, zec: null })
+  let sol = $state<bigint | null>(null) // the wallet's SOL, for the fee guard: null while it loads, and when it cannot be read
+  // Short of fee money: the trade would fail in the wallet's own simulation screen. Said before the wallet opens, with the Launch page's words.
+  const shortSol = $derived(shortOfSol(sol))
 
   const sym = $derived(coin.symbol)
   const base = $derived.by(() => {
@@ -62,7 +68,7 @@
   // Short of money: a buy above the wallet's Solana ZEC, a sell above what it holds of the coin. Only when the balance is known.
   const shortZec = $derived(side === 'buy' && !!wallet.address && balances.zec !== null && base !== null && base > balances.zec)
   const shortToken = $derived(side === 'sell' && !!wallet.address && balances.token !== null && base !== null && base > balances.token)
-  const canSend = $derived(!!tx && !sending && !shortZec && !shortToken && !windowOpen)
+  const canSend = $derived(!!tx && !sending && !shortZec && !shortToken && !shortSol && !windowOpen)
   // what the curve still needs: the engine's own number when it sends one, else threshold minus what the progress says is raised
   const room = $derived.by(() => {
     if (coin.stage !== 'curve') return null
@@ -88,9 +94,12 @@
   // the Solana ZEC balance is read on mainnet, where the mint is known; devnet's stand-in mint is not published, so a short buy there shows on send
   async function loadBalances() {
     const w = wallet.address
-    if (!w) { balances = { token: null, zec: null }; return }
-    const b = await readBalances(w, mint, mode === 'mainnet' ? ZEC_MINT_MAINNET : null)
-    if (wallet.address === w) balances = b
+    if (!w) { balances = { token: null, zec: null }; sol = null; return }
+    const [b, s] = await Promise.all([
+      readBalances(w, mint, mode === 'mainnet' ? ZEC_MINT_MAINNET : null),
+      readSolBalance(w).catch(() => null),
+    ])
+    if (wallet.address === w) { balances = b; sol = s }
   }
   $effect(() => { void wallet.address; void mode; loadBalances() })
 
@@ -109,11 +118,13 @@
   async function fetchQuote(w: string | null, s: 'buy' | 'sell', b: bigint, slip: number) {
     if (w) {
       const r = await buildWithReferral(w, s, b)
+      if (wallet.address !== w) return // the wallet changed while the quote ran: the effect already asked again for the new one
       quote = r.quote; tx = r.tx; engineImpact = null
       return
     }
     try {
       const r = await api.quote(mint, { side: s, amount: b.toString(), slippageBps: slip })
+      if (wallet.address !== null) return // connected while the quote ran: the effect already asked again with the wallet
       quote = { in: r.in, out: r.out, minOut: r.minOut, feeZec: r.feeZec, feeBps: r.feeBps }; engineImpact = r.priceImpactBps
     } catch (e) {
       if (routeAbsent(e)) { quoteGone = true; return }
@@ -150,9 +161,11 @@
 
   async function submit() {
     if (!tx) return
+    const w = wallet.address
     sending = true; tradeErr = null; shortFunds = false; done = null; doneSeen = true
     try {
       const landing = await wallet.signAndSend(tx)
+      if (wallet.address !== w) return // switched mid-sign: the landing belongs to the old wallet, the page already rebuilt for the new one
       if (landing.status === 'expired') { tradeErr = EXPIRED_TEXT; return }
       if (landing.status === 'failed') { tradeErr = failedOnChainText(landing.err, 'trade'); return }
       done = landing.sig; amount = ''; doneSeen = landing.status === 'confirmed'
@@ -225,11 +238,14 @@
     {/if}
     {#if shortZec}<p class="error">Your wallet holds <span class="mono">{zec(balances.zec ?? 0n)} ZEC</span> on Solana, less than this buy.</p>{/if}
     {#if shortToken}<p class="error">You hold <span class="mono">{tokens(balances.token ?? 0n)} {sym}</span>, less than this sell.</p>{/if}
+    {#if shortSol}<p class="error">{TRADE_NEEDS_SOL}</p>{/if}
     {#if tradeErr}<p class="error" role="alert">{tradeErr}</p>{/if}
     {#if shortZec || shortFunds}
       {#if mode === 'devnet'}<p class="get muted">Test money: use "Get test SOL and ZEC" in the banner at the top.</p>
       {:else if mode === 'mainnet'}<p class="get"><a href={GET_ZEC_URL} target="_blank" rel="noreferrer">Get ZEC on Solana</a> <span class="muted">(Jupiter swaps SOL into Solana ZEC; a new tab)</span></p>{/if}
     {/if}
+    {#if mode === 'mainnet' && side === 'buy' && wallet.address}<OnrampPanel onarrived={loadBalances} />{/if}
+    {#if mode === 'mainnet' && side === 'sell' && wallet.address}<OfframpPanel onsold={loadBalances} />{/if}
   </div>
 
   {#if wallet.address}

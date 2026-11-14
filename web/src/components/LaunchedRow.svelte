@@ -30,7 +30,7 @@
 </script>
 
 <div class="row" use:whenVisible={onVisible}>
-  <a class="main" href="#/coin/{coin.mint}">
+  <a class="main" href="/coin/{coin.mint}">
     <CoinImage src={coin.imageUrl} symbol={coin.symbol} size={44} />
     <span class="names">
       <strong>{coin.name}</strong>
@@ -51,7 +51,7 @@
         <p class="note muted">Creator fees go to <a class="mono" href={profileHref(payee)} title={payee}>{short(payee)}</a>.</p>
       {:else if fees.state === 'ok'}
         {#if waiting > 0n}
-          <p class="note">Creator fees waiting: <span class="mono">{zec(waiting, 4)} ZEC</span>{#if mineToClaim}{' '}<a class="claim" href="#/coin/{coin.mint}">Claim on the coin page</a>{/if}</p>
+          <p class="note">Creator fees waiting: <span class="mono">{zec(waiting, 4)} ZEC</span>{#if mineToClaim}{' '}<a class="claim" href="/coin/{coin.mint}">Claim on the coin page</a>{/if}</p>
         {:else}
           <p class="note muted">Nothing waiting. {you ? 'Your' : 'The creator\'s'} share builds with every trade.</p>
         {/if}

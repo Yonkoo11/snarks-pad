@@ -36,8 +36,17 @@ command ssh "${SSH_OPTS[@]}" -O check "$HOST" 2>/dev/null || { echo "could not o
 ssh "sudo test -f /var/lib/$INSTANCE/data/$DB" || { echo "no database /var/lib/$INSTANCE/data/$DB on the server; stop" >&2; exit 1; }
 KEEPER_WAS=$(ssh "systemctl is-active $INSTANCE-keeper || true")
 echo "instance $INSTANCE, commit $C, keeper $KEEPER_WAS, site $SITE"
+RUNNING=$(ssh "cat /opt/$INSTANCE/repo/.commit 2>/dev/null || true")
+[ -n "$RUNNING" ] || echo "the server does not say which commit it runs (no .commit): check engine/package.json and engine/bun.lock against it by hand (audit S5-10)"
+# only the dependency sections of package.json count (a new script in it changes no module), plus the lockfile
+deps_of() { git show "$1:engine/package.json" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({k: d.get(k) for k in ("dependencies","devDependencies","peerDependencies","optionalDependencies","trustedDependencies","overrides","resolutions","patchedDependencies")}, sort_keys=True))'; }
+INSTALL=0
+if [ -n "$RUNNING" ] && { ! git diff --quiet "$RUNNING" HEAD -- engine/bun.lock 2>/dev/null || [ "$(deps_of "$RUNNING")" != "$(deps_of HEAD)" ]; }; then
+  INSTALL=1; echo "engine dependencies changed since $RUNNING: installing them from the lockfile after the extract, before the restart"
+fi
 if [ "$DRY" = 1 ]; then
   echo "dry run: would copy code, database and site to /home/deploy (*-before-$B), extract engine/ops/web over /opt/$INSTANCE/repo,"
+  [ "$INSTALL" = 1 ] && echo "run bun install --frozen-lockfile in /opt/$INSTANCE/repo/engine (restoring the old code if it fails),"
   echo "restart $INSTANCE-api$([ "$KEEPER_WAS" = active ] && echo " and $INSTANCE-keeper"), then build and place the site."
   exit 0
 fi
@@ -51,15 +60,20 @@ ssh "set -e; cd /home/deploy
   sudo tar -czf $INSTANCE-web-before-$B.tgz -C /opt/$INSTANCE web"
 
 echo "2/4 code"
-RUNNING=$(ssh "cat /opt/$INSTANCE/repo/.commit 2>/dev/null || true")
-[ -n "$RUNNING" ] || echo "the server does not say which commit it runs (no .commit): check engine/package.json and engine/bun.lock against it by hand (audit S5-10)"
-# only the dependency sections of package.json count (a new script in it changes no module), plus the lockfile
-deps_of() { git show "$1:engine/package.json" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({k: d.get(k) for k in ("dependencies","devDependencies","peerDependencies","optionalDependencies","trustedDependencies","overrides","resolutions","patchedDependencies")}, sort_keys=True))'; }
-if [ -n "$RUNNING" ] && { ! git diff --quiet "$RUNNING" HEAD -- engine/bun.lock 2>/dev/null || [ "$(deps_of "$RUNNING")" != "$(deps_of HEAD)" ]; }; then
-  echo "engine dependencies changed since the running copy: run 'bun install --frozen-lockfile' in /opt/$INSTANCE/repo/engine as the service user before restarting" >&2
-  exit 1
-fi
 git archive "$C" engine web ops | ssh "tar -x -C /opt/$INSTANCE/repo && echo $C > /opt/$INSTANCE/repo/.commit"
+if [ "$INSTALL" = 1 ]; then
+  # /opt/<instance>/repo and its node_modules belong to the deploy login, and the units run /opt/snarks/bin/bun (ops/templates), so the
+  # install runs here as deploy with that bun; --frozen-lockfile refuses a lockfile that does not match package.json instead of rewriting it.
+  # If it fails, the old code is put back at once and its modules reinstalled, so the running service (not restarted) and the files on disk agree.
+  BUN_CMD='BUN=/opt/snarks/bin/bun; [ -x $BUN ] || BUN=$(command -v bun); $BUN install --frozen-lockfile 2>&1 | tail -3'
+  if ! ssh "set -o pipefail; cd /opt/$INSTANCE/repo/engine && $BUN_CMD"; then
+    echo "dependency install failed; the running service was not restarted. Restoring the code of $RUNNING from the rollback copy" >&2
+    ssh "set -o pipefail; tar -xzf /home/deploy/$INSTANCE-repo-before-$B.tgz -C /opt/$INSTANCE/repo && echo $RUNNING > /opt/$INSTANCE/repo/.commit && cd /opt/$INSTANCE/repo/engine && $BUN_CMD" \
+      && echo "restored: /opt/$INSTANCE/repo is back at $RUNNING with its modules; nothing was restarted" >&2 \
+      || echo "the restore itself failed; by hand: tar -xzf /home/deploy/$INSTANCE-repo-before-$B.tgz -C /opt/$INSTANCE/repo && echo $RUNNING > /opt/$INSTANCE/repo/.commit, then bun install --frozen-lockfile in engine" >&2
+    exit 1
+  fi
+fi
 
 echo "3/4 site build (before the restart, so the new site follows the new API within seconds)"
 if [ "$INSTANCE" = snarksm ]; then

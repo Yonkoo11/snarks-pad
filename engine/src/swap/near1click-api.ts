@@ -9,6 +9,8 @@ import bs58 from "bs58";
 import { verifyEd25519 } from "../crypto/ed25519";
 
 export const NEAR_ZEC_NATIVE_ASSET = "nep141:zec.omft.near"; // N2
+/** Native SOL as 1Click lists it (GET /v0/tokens, blockchain "sol", read 2026-11-07). */
+export const NEAR_SOL_NATIVE_ASSET = "nep141:sol.omft.near";
 
 /** N1: the id is `1cs_v1:sol:spl:<mint>`, not the old `nep141:sol-<mint>.omft.near`. */
 export const originAssetFor = (mint: string): string => `1cs_v1:sol:spl:${mint}`;
@@ -33,6 +35,8 @@ export interface QuoteRequestBody {
   recipient: string;
   recipientType: "DESTINATION_CHAIN";
   deadline: string;
+  /** Aurora's private mode: hides the origin wallet and route (docs.intents.aurora.dev/intents-swap/confidential-swaps). */
+  confidentiality?: "advanced" | "public";
 }
 
 export interface QuoteFields {
@@ -98,6 +102,8 @@ export interface ClientOptions {
   baseUrl: string;
   fetch?: typeof fetch;
   apiKey?: string | null;
+  /** Aurora puts the key in the path (<baseUrl>/quote/<key>, /status/<key>) instead of the X-API-Key header. */
+  keyInPath?: boolean;
 }
 
 async function bodyText(res: Response): Promise<string> {
@@ -108,18 +114,19 @@ export function makeOneClickClient(opts: ClientOptions): OneClickClient {
   const doFetch = opts.fetch ?? fetch;
   const headers = (json: boolean): Record<string, string> => ({
     ...(json ? { "content-type": "application/json" } : {}),
-    ...(opts.apiKey ? { "x-api-key": opts.apiKey } : {}),
+    ...(opts.apiKey && !opts.keyInPath ? { "x-api-key": opts.apiKey } : {}),
   });
+  const at = (route: string): string => (opts.keyInPath && opts.apiKey ? `${opts.baseUrl}/${route}/${opts.apiKey}` : `${opts.baseUrl}/${route}`);
   return {
     async quote(body) {
-      const res = await doFetch(`${opts.baseUrl}/quote`, { method: "POST", headers: headers(true), body: JSON.stringify(body), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      const res = await doFetch(at("quote"), { method: "POST", headers: headers(true), body: JSON.stringify(body), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       if (!res.ok) throw new Error(`1Click quote failed: HTTP ${res.status} ${await bodyText(res)}`);
       const json = (await res.json()) as QuoteResponse;
       if (!json?.quote || !json.quoteRequest || typeof json.signature !== "string") throw new Error("1Click quote response is missing quote, quoteRequest or signature");
       return json;
     },
     async status(depositAddress) {
-      const url = `${opts.baseUrl}/status?depositAddress=${encodeURIComponent(depositAddress)}`;
+      const url = `${at("status")}?depositAddress=${encodeURIComponent(depositAddress)}`;
       const res = await doFetch(url, { headers: headers(false), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       if (res.status === 404) return { kind: "unknown_address" };
       if (!res.ok) throw new Error(`1Click status failed: HTTP ${res.status} ${await bodyText(res)}`);

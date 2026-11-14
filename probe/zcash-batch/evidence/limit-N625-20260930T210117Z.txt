@@ -1,0 +1,5 @@
+limit run N=625 payments over 100 wallets, URI 159085 chars
+pay exit code 0, wall time 192.99 s
+txid: ef2bb982aebd0cb3359a22e90da7238a9f718fde83a310510503792082d431cd
+mined height 155, size 1978514 bytes, ironwood actions 626, valueBalanceZat (fee) 3130000
+wallets whose received total in ef2bb982aebd0cb3359a22e90da7238a9f718fde83a310510503792082d431cd matches exactly: 100 / 100

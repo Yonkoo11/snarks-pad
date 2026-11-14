@@ -1,0 +1,34 @@
+SNARKS PAD: PITCH VIDEO SCRIPT
+About 1:55. Say only the text under each slide number. [first name] is yours to fill.
+
+SLIDE 1
+Hi, I'm [first name]. I'm a medical intern, and I build with AI tools. This is SNARKS pad. It's live on mainnet and it has paid out two rounds. This morning, forty-seven holder wallets got paid in ZEC, and most of them aren't ours.
+
+SLIDE 2
+(skip, say nothing)
+
+SLIDE 3
+Since August, memecoins on Solana have paid ZEC to eighty-six thousand wallets.
+
+SLIDE 4
+Almost none of it ever reached Zcash. It sits on Solana, in public, because moving it costs a swap and a fee every payday, and nobody bothers for small amounts.
+
+SLIDE 5
+SNARKS pad is a launchpad where every coin trades against ZEC, and part of every trading fee goes to the people holding the coin. You opt in once with your Zcash address, and your share lands in your shielded wallet.
+
+SLIDE 6
+The pad does one swap for everyone and sends one shielded transaction. The public sees the batch, but not who got what.
+
+SLIDE 7
+I wrote down what it hides and what it doesn't. The pad still knows which address belongs to whom. The chain never does.
+
+SLIDE 8
+Six coins have launched so far, four by other people, and one has graduated. The code is public. If paying holders in shielded ZEC works for one coin, it works for any coin that wants to pay its holders privately.
+
+SLIDE 9
+The next round is October fourteenth, and it runs whether we win anything or not.
+
+SLIDE 10
+I'm not a traditional engineer. I put a real payout on mainnet before asking anyone to trust it. Thanks for watching.
+
+NOTE: Recording today, say "this morning". Recording after midnight, say "yesterday".

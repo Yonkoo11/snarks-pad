@@ -40,6 +40,11 @@ export function solscanTokenUrl(mint: string, mode: PadMode | null): string | nu
   return null
 }
 
+/** A coin's chart on GeckoTerminal. Only mainnet pools are indexed there, so null on every other network. */
+export function geckoTerminalTokenUrl(mint: string, mode: PadMode | null): string | null {
+  return mode === 'mainnet' ? `https://www.geckoterminal.com/solana/tokens/${mint}` : null
+}
+
 export function zcashTxUrl(txid: string, network: 'regtest' | 'test' | 'main' | null): string | null {
   return network === 'main' ? `https://mainnet.zcashexplorer.app/transactions/${txid}` : null
 }

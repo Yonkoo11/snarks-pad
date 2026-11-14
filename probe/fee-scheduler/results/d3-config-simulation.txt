@@ -1,0 +1,7 @@
+# D-3 step 1: the five new configs, as dbc/config.ts builds them, simulated against the devnet DBC program (nothing sent). 2026-10-05T04:07Z
+cluster devnet, payer FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9, fee claimer 2BtiwTz7MQR6NfTgg1um2w1FqFHkbdtEPGydb1ukM7Qz, quote mint FD8j798WSyoJH6CkpdDTVAJoDLq6buVLL9fW4ovosRid
+tier 100 bps: cliff 990000000, 5 x 1 s, reduction 196000000: program ACCEPTED (simulation), 36430 compute units
+tier 200 bps: cliff 990000000, 5 x 1 s, reduction 194000000: program ACCEPTED (simulation), 36430 compute units
+tier 400 bps: cliff 990000000, 5 x 1 s, reduction 190000000: program ACCEPTED (simulation), 36430 compute units
+tier 600 bps: cliff 990000000, 5 x 1 s, reduction 186000000: program ACCEPTED (simulation), 36430 compute units
+tier 1000 bps: cliff 990000000, 5 x 1 s, reduction 178000000: program ACCEPTED (simulation), 36430 compute units

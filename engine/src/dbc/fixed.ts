@@ -88,7 +88,7 @@ function snapshotRule(): FixedView["snapshotRule"] {
     samplesPerWindow: count,
     windowHours: Math.round(config.scheduler.epochEveryMs / 3_600_000),
     minBalanceRaw: config.epoch.minHolderBalanceRaw.toString(),
-    rule: `A holder's weight is the least balance held across ${count} random checks inside the round's window and one more when the fee is claimed, so buying just before a round and selling just after earns nothing.`,
+    rule: `A holder's weight is the balance held at the payout, which runs at an unannounced time. ${count} random checks inside the round's window decide only whether a coin is claimed.`,
     excluded: ["pool vaults and any other program-owned account", "the keeper", "the fee claimer and the members of its multisig"],
   };
 }

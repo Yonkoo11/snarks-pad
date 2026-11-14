@@ -175,13 +175,14 @@ describe.if(await validatorUp())("a stuck epoch is parked and stops blocking (au
     setBounds(1, 10 * 24 * 3_600_000);
     const wallet = Keypair.generate().publicKey;
     const { id } = stuckEpoch("submitted", [wallet.toBase58()]);
+    db.upsertOptin(wallet.toBase58(), ADDRESS); // a shielded row means the holder opted in; without it the carry-only round (commit 4e1ccc9) rightly plans the public rail
     await runEpoch(stubSwap, noClaims, { isolation: isolated });
     expect(db.getEpoch(id)!.status).toBe("needs_attention");
     expect(db.listOpenAlerts().length).toBe(1);
 
     await fundKeeper(2_000_000n);
     swapStatus = { status: "returned" }; // 1Click refunded: the keeper holds the ZEC again and the share carries to the next shielded round
-    await runEpoch(stubSwap, noClaims, { isolation: isolated });
+    await runEpoch(stubSwap, noClaims, { isolation: isolated, includeShielded: false }); // a Solana-only round: the opted-in carry waits for the weekly shielded round
     expect(db.getEpoch(id)!.status).toBe("ok");
     expect(db.getEpoch(id)!.parkedAt).toBeNull();
     expect(db.getUnsentPayouts(id, "shielded").length).toBe(0);

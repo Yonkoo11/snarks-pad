@@ -1,0 +1,99 @@
+{
+  "cluster": "local",
+  "at": "2026-09-30T21:26:49.984Z",
+  "payer": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+  "steps": [
+    {
+      "name": "fund FfJMgq",
+      "sig": "seGjqQGD9rxVa4j9TgTVi28qrPxzXzo6j4gwqShzBe1DShqqpfEzYCL5tfEwKBjjqPfDGAJPr1fLuWEmPfTC8G7",
+      "payerLamportsDelta": -60004992
+    },
+    {
+      "name": "fund 7sjAqt",
+      "sig": "65BwUVHSZrDqr1HAq4dMDV6EVf3eq8abc2Mp6o1ept2UuHN1vnMpgapAUeQrmyq7xTvbByAbJGswLPaHQgCm9vx3",
+      "payerLamportsDelta": -60004992
+    },
+    {
+      "name": "quote ata",
+      "sig": "5U28jgL9JRFD3xDV3smWUEEdzZmqAHLxH1uPLHb3qufAUN8W88TDrVwD7EM1AeLfdXRsBC95w2hLk9FjgRxYisu1",
+      "payerLamportsDelta": -2044288
+    },
+    {
+      "name": "quote ata",
+      "sig": "4EbkHcFg88Peyawb1M4KVk6e15m9n53bkQKGF3WEs5JJVAiWtkQ8Z65Nqz75faRU4x9vY37wYD6kWeVRL2EjSe2y",
+      "payerLamportsDelta": -2044288
+    },
+    {
+      "name": "quote ata",
+      "sig": "4C8vQNWtjQEa2yJ55Men1XMrUgiuaEUdSiUUTUr5vic3RZ4QwJy2gdgcEWxDYoniyg1rZeYrWCQJb2a4m6LoV4Ki",
+      "payerLamportsDelta": -2044288
+    },
+    {
+      "name": "createConfig (partner = us, quote = ZEC-type mint)",
+      "sig": "2RFwYbCxQw8taew11Q2eK69G4rBqt6d6wDbDZqTT6y46YMA8Vd4hpdTbuZ7Js6N58cqb1UZaAr9KuSnpD5cbdzBR",
+      "payerLamportsDelta": -8194944,
+      "config": "CUy3vUoUEJwi98z7ZaE4bFdvvYR5ycanxnvmSNHEi8W7"
+    },
+    {
+      "name": "createPool (Token-2022 base) + first buy 2 ZEC-units",
+      "sig": "5x4dtKTA79EKREnr6gdkQap2K4F2QkuWUbxaaaLpnKzXdKvkuSXEJXbW5rjMVvKQ31Ypk7yuytResVaqca1NCcZD",
+      "payerLamportsDelta": -11394624,
+      "baseMint": "D187RkkivbNf9c1PwwhdrHYZQuUD8hFjZaV1Mhp2PBsg"
+    },
+    {
+      "name": "buy 1.5 ZEC-units (buyer B)",
+      "sig": "4wyMR6WpRgUT7uMAB59rTVc55MHYbK3SAsDGoE9GeTtaQ1eAh9wbXj2tjJ1kxZkQcEdPo6xFT5D711eDPpSBtymv",
+      "payerLamportsDelta": -9984
+    },
+    {
+      "name": "transfer half of A's tokens to B",
+      "sig": "6PprmaJrfJzD4MiebifzvZEfremWP45YYo62S5M48U1gXEmsWAGXV6n8AqMwyfBSFMRKkmgQecZyqhthzP5d8F4",
+      "payerLamportsDelta": -10048
+    },
+    {
+      "name": "sell 1/4 of B's tokens",
+      "sig": "26KGNZ1r249mL3aFxfSrVv2i9X3vHCqRwhA2kFWqvEBE6iWU8dNTZUrhenQYABtu5Ek2SFqGGkJmgSU5qs7nWS9P",
+      "payerLamportsDelta": -9984
+    },
+    {
+      "name": "claimPartnerTradingFee (quote)",
+      "sig": "64h43g5jXVjLmvUh75XNh8mwNuK1AZZPHX9UF7G56SXtXCCwapr4W7WE8qc9mGfKayzYtTCxiJRZqcwvQEYbV4Xu",
+      "payerLamportsDelta": -2079104
+    },
+    {
+      "name": "fill curve (partial-fill buy 0)",
+      "sig": "5TcUuuZJR7e1EUBA7z9Y3sTHfHoBerNTX1RkCttrX9yew7jkXgP4WV92Z92MRfBQQ4Damz29PEoiPARJkZv7JGrc",
+      "payerLamportsDelta": -9984
+    }
+  ],
+  "quoteMint": "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
+  "config": "CUy3vUoUEJwi98z7ZaE4bFdvvYR5ycanxnvmSNHEi8W7",
+  "migrationQuoteThreshold": "666666666",
+  "tokenType": 1,
+  "baseMint": "D187RkkivbNf9c1PwwhdrHYZQuUD8hFjZaV1Mhp2PBsg",
+  "baseMintExtensions": [
+    18,
+    19
+  ],
+  "baseMintAuthority": null,
+  "pool": "B8SA2wjSqdybtj6PB8HH1UspLwGJbRUhksAAR3gjwZPy",
+  "transfer": {
+    "sent": "152659926762783",
+    "receivedDelta": "152659926762783",
+    "withheldByProtocol": "0"
+  },
+  "feeMetricsBeforeClaim": {
+    "current": {
+      "partnerBaseFee": "00",
+      "partnerQuoteFee": "34907b",
+      "creatorBaseFee": "00",
+      "creatorQuoteFee": "00"
+    },
+    "total": {
+      "totalTradingBaseFee": "00",
+      "totalTradingQuoteFee": "34907b"
+    }
+  },
+  "partnerFeeClaimedQuoteRaw": "3444859",
+  "curveProgress": 1.0000000015
+}

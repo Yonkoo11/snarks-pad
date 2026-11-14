@@ -28,12 +28,12 @@
   let zNet = $state<'regtest' | 'test' | 'main' | null>(null)
   // the house list standard: 10 payouts a page, numbered, the page in the address (?rpage=N)
   const PER = 10
-  let page = $state(Math.max(1, Number(new URLSearchParams(location.hash.split('?')[1] || '').get('rpage')) || 1))
+  let page = $state(Math.max(1, Number(new URLSearchParams(location.search).get('rpage')) || 1))
   const pages = $derived(view ? Math.max(1, Math.ceil(view.solana.count / PER)) : 1)
   function goPage(p: number) {
     page = Math.min(Math.max(1, p), pages)
-    const [base, q] = location.hash.split('?')
-    const params = new URLSearchParams(q || '')
+    const base = location.pathname
+    const params = new URLSearchParams(location.search)
     if (page > 1) params.set('rpage', String(page)); else params.delete('rpage')
     const qs = params.toString()
     history.replaceState(null, '', qs ? `${base}?${qs}` : base)
@@ -90,9 +90,11 @@
       if (txid.trim()) body.txid = txid.trim()
       if (withProof && wallet && result?.epochId) {
         proving = true
-        const { nonce } = await api.optinNonce(wallet)
-        body.wallet = wallet; body.nonce = nonce
-        body.signature = await walletStore.signMessage(receiptMessage(wallet, result.epochId, nonce))
+        const w = wallet
+        const { nonce } = await api.optinNonce(w)
+        body.wallet = w; body.nonce = nonce
+        body.signature = await walletStore.signMessage(receiptMessage(w, result.epochId, nonce))
+        if (wallet !== w) return
       }
       result = await api.verifyMemo(body)
     } catch (e) {
@@ -137,7 +139,7 @@
         {#if streak >= 2}<div><dt class="label">Streak</dt><dd class="mono pass-n">{streak} in a row</dd></div>{/if}
       </dl>
       {#if view.solana.payouts.length === 0}
-        <p class="muted">No Solana ZEC payout to this wallet yet. A wallet is paid from the round after it bought, by the least it held at random checks during that round.</p>
+        <p class="muted">No Solana ZEC payout to this wallet yet. A wallet is paid by what it holds at the moment a payout runs.</p>
       {:else}
         {@render payoutRows(view.solana.payouts, 'Your Solana ZEC payouts')}
         <Pager {page} {pages} total={view.solana.count} per={PER} label="Payout pages" unit="Payouts" note="newest first" onpage={goPage} />

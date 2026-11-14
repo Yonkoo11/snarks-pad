@@ -91,6 +91,7 @@ export interface EpochRow {
   teamNativeZats?: string; // native ZEC left in the treasury wallet after delivery: the team's
   teamSolanaZats?: string | null; // the team's Solana ZEC from this epoch; null until the delivery is resolved
   holderShortfallZats?: string; // cost beyond the reserve, borne by shielded holders pro rata
+  teamShieldedZats?: string; // the slice of the team share planned as a shielded row in this epoch's swap (TEAM_ZCASH_ADDRESS); not part of teamSolanaZats
 }
 
 export type PayoutKind = "solana" | "shielded" | "team";
@@ -132,6 +133,10 @@ export interface DbcConfigRow {
   dammConfig: string;
   poolCreationFeeLamports: string;
   createdAt: string;
+  /** `creator_trading_fee_percentage` read from the chain when the row was recorded; null on rows older than 2026-11-01 (see legacyCreatorPercentage). */
+  creatorFeePercentage?: number | null;
+  /** 1 = made for one launch with the creator's own typed share (dbc/customConfig.ts); never offered as a menu tier. 0/null = a menu tier config. */
+  custom?: number | null;
 }
 
 export type ClaimKind = "trading" | "damm_position" | "surplus";
@@ -239,6 +244,10 @@ function migrate(d: Database): void {
       PRIMARY KEY (epochId, wallet, kind)
     );
     CREATE INDEX IF NOT EXISTS payouts_wallet ON payouts(wallet);
+    CREATE TABLE IF NOT EXISTS creator_credits (
+      sig TEXT PRIMARY KEY, wallet TEXT NOT NULL, amountZats TEXT NOT NULL,
+      createdAt TEXT NOT NULL, epochId TEXT
+    );
     CREATE TABLE IF NOT EXISTS carry (
       wallet TEXT NOT NULL, kind TEXT NOT NULL, amountZats TEXT NOT NULL DEFAULT '0',
       PRIMARY KEY (wallet, kind)
@@ -297,15 +306,16 @@ function migrate(d: Database): void {
       mint TEXT PRIMARY KEY, amountZats TEXT NOT NULL DEFAULT '0'
     );
     -- Holder samples taken at random times inside an epoch window (audit O-1,
-    -- src/epoch/snapshots.ts): a holder's reward weight is the least balance
-    -- it showed in any of them, so a buy just before the epoch run and a sell
-    -- just after earns nothing. One row per coin per sample time; \`holders\`
+    -- src/epoch/snapshots.ts): they gate the claim (minWindowSamples); since owner policy
+    -- 2026-10-14 the reward weight is the balance at the epoch run alone. One row per coin per sample time; \`holders\`
     -- is JSON [[wallet, balance], ...] of the eligible holders at that instant.
     CREATE TABLE IF NOT EXISTS holder_samples (
       id INTEGER PRIMARY KEY AUTOINCREMENT, mint TEXT NOT NULL, takenAt TEXT NOT NULL, holders TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS holder_samples_mint ON holder_samples(mint, takenAt);
   `);
+  ensureColumn(d, "dbc_configs", "creatorFeePercentage", "INTEGER");
+  ensureColumn(d, "dbc_configs", "custom", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(d, "epochs", "swapState", "TEXT NOT NULL DEFAULT 'none'");
   ensureColumn(d, "epochs", "swapAmountOutZats", "TEXT");
   ensureColumn(d, "epochs", "attempts", "INTEGER NOT NULL DEFAULT 0");
@@ -333,6 +343,7 @@ function migrate(d: Database): void {
   ensureColumn(d, "epochs", "teamNativeZats", "TEXT NOT NULL DEFAULT '0'");
   ensureColumn(d, "epochs", "teamSolanaZats", "TEXT");
   ensureColumn(d, "epochs", "holderShortfallZats", "TEXT NOT NULL DEFAULT '0'");
+  ensureColumn(d, "epochs", "teamShieldedZats", "TEXT NOT NULL DEFAULT '0'");
   ensureColumn(d, "epoch_coin_harvests", "teamZats", "TEXT NOT NULL DEFAULT '0'");
   ensureColumn(d, "epoch_coin_shares", "weightRaw", "TEXT");
   ensureColumn(d, "payouts", "zcashAddress", "TEXT");
@@ -622,12 +633,12 @@ export function countActiveOptins(): number {
 export function insertDbcConfig(c: DbcConfigRow): void {
   getDb()
     .query(
-      `INSERT OR IGNORE INTO dbc_configs (configId,feeBps,feeClaimer,migrationQuoteThreshold,dammConfig,poolCreationFeeLamports,createdAt)
-       VALUES ($id,$fee,$claimer,$threshold,$damm,$creation,$at)`,
+      `INSERT OR IGNORE INTO dbc_configs (configId,feeBps,feeClaimer,migrationQuoteThreshold,dammConfig,poolCreationFeeLamports,createdAt,creatorFeePercentage,custom)
+       VALUES ($id,$fee,$claimer,$threshold,$damm,$creation,$at,$creator,$custom)`,
     )
     .run({
       $id: c.configId, $fee: c.feeBps, $claimer: c.feeClaimer, $threshold: c.migrationQuoteThreshold,
-      $damm: c.dammConfig, $creation: c.poolCreationFeeLamports, $at: c.createdAt,
+      $damm: c.dammConfig, $creation: c.poolCreationFeeLamports, $at: c.createdAt, $creator: c.creatorFeePercentage ?? null, $custom: c.custom ? 1 : 0,
     });
 }
 
@@ -656,8 +667,8 @@ export function getClaimProgress(epochId: string, mint: string, kind: ClaimKind)
  * that already has a row REPLACES it only when the stored row is a "signed"
  * one for an earlier phase (propose -> execute); a confirmed row is never touched.
  */
-export function recordClaimSigned(p: Omit<ClaimProgressRow, "status" | "amountZats" | "phase" | "ref"> & { phase?: ClaimPhase; ref?: string | null }): void {
-  getDb()
+export function recordClaimSigned(p: Omit<ClaimProgressRow, "status" | "amountZats" | "phase" | "ref"> & { phase?: ClaimPhase; ref?: string | null }): boolean {
+  return getDb()
     .query(
       `INSERT INTO claim_progress (epochId,mint,kind,sig,rawTx,lastValidBlockHeight,status,amountZats,at,phase,ref)
        VALUES ($e,$m,$k,$sig,$raw,$h,'signed',NULL,$at,$phase,$ref)
@@ -666,7 +677,7 @@ export function recordClaimSigned(p: Omit<ClaimProgressRow, "status" | "amountZa
     .run({
       $e: p.epochId, $m: p.mint, $k: p.kind, $sig: p.sig, $raw: p.rawTx, $h: p.lastValidBlockHeight,
       $at: new Date().toISOString(), $phase: p.phase ?? "single", $ref: p.ref ?? null,
-    });
+    }).changes > 0;
 }
 
 /** Replaces the transaction in flight for a claim that is not confirmed yet (propose -> execute). Never touches a confirmed row. */
@@ -697,6 +708,11 @@ export function clearUnlandedClaim(epochId: string, mint: string, kind: ClaimKin
   getDb()
     .query("DELETE FROM claim_progress WHERE epochId = $e AND mint = $m AND kind = $k AND status = 'signed'")
     .run({ $e: epochId, $m: mint, $k: kind });
+}
+
+/** Every claim row of an epoch, confirmed or not (a batch round reads its inner-transaction rows from here). */
+export function listClaimProgressForEpoch(epochId: string): ClaimProgressRow[] {
+  return getDb().query("SELECT * FROM claim_progress WHERE epochId = $e ORDER BY at").all({ $e: epochId }) as ClaimProgressRow[];
 }
 
 /** Claims of this epoch whose ZEC may be on its way but is not yet measured: the epoch must not be finalized or discarded while any exist. */
@@ -902,7 +918,7 @@ export function sumOwedFromKeeper(): bigint {
     .all() as { amountZats: string }[];
   // Orphaned proceeds sit in the keeper account too, owed to their coin's future holders (audit S6, lens 2-4): without them the
   // isolation gate (src/epoch/stuck.ts) understated what the account must hold.
-  return rows.reduce((acc, r) => acc + BigInt(r.amountZats), 0n) + sumCarry("solana") + sumCarry("shielded") + teamUnplannedZats() + sumOrphanedZats();
+  return rows.reduce((acc, r) => acc + BigInt(r.amountZats), 0n) + sumCarry("solana") + sumCarry("shielded") + teamUnplannedZats() + sumOrphanedZats() + sumOpenCreatorCredits(); // open creator credits are in the keeper account too, owed to creators until a round takes them
 }
 
 /** Every coin's orphaned proceeds (claimed with no eligible holder, held for the coin's next distribution), in all. */
@@ -1039,16 +1055,58 @@ export function combineEpochCoinShares(epochId: string): Map<string, bigint> {
   return combined;
 }
 
+// ---- creator credits (src/dbc/creatorCredit.ts): ZEC a creator moved to the keeper to be paid out shielded ----
+export interface CreatorCreditRow { sig: string; wallet: string; amountZats: string; createdAt: string; epochId: string | null }
+
+export function getCreatorCredit(sig: string): CreatorCreditRow | null {
+  return getDb().query("SELECT * FROM creator_credits WHERE sig = $s").get({ $s: sig }) as CreatorCreditRow | null;
+}
+
+/** One credit per transaction signature, ever. Returns false when the signature already has one. */
+export function insertCreatorCredit(sig: string, wallet: string, amountZats: bigint): boolean {
+  return getDb()
+    .query("INSERT OR IGNORE INTO creator_credits (sig,wallet,amountZats,createdAt) VALUES ($s,$w,$a,$t)")
+    .run({ $s: sig, $w: wallet, $a: amountZats.toString(), $t: new Date().toISOString() }).changes > 0;
+}
+
+/** Everything one wallet has claimed to shielded, taken by a round or still waiting (all its coins together: a credit row stores the wallet, not the coin). */
+export function sumCreatorCreditsOf(wallet: string): bigint {
+  const rows = getDb().query("SELECT amountZats FROM creator_credits WHERE wallet = $w").all({ $w: wallet }) as { amountZats: string }[];
+  return rows.reduce((a, r) => a + BigInt(r.amountZats), 0n);
+}
+
+/** Zats creators have moved to the pad that no epoch has taken yet. */
+export function sumOpenCreatorCredits(): bigint {
+  const rows = getDb().query("SELECT amountZats FROM creator_credits WHERE epochId IS NULL").all() as { amountZats: string }[];
+  return rows.reduce((a, r) => a + BigInt(r.amountZats), 0n);
+}
+
+/** Hands every open credit to `epochId` and returns the amount per wallet. Call inside the epoch's planning transaction. */
+export function takeOpenCreatorCredits(epochId: string): Map<string, bigint> {
+  const rows = getDb().query("SELECT sig, wallet, amountZats FROM creator_credits WHERE epochId IS NULL").all() as { sig: string; wallet: string; amountZats: string }[];
+  const out = new Map<string, bigint>();
+  for (const r of rows) {
+    getDb().query("UPDATE creator_credits SET epochId = $e WHERE sig = $s AND epochId IS NULL").run({ $e: epochId, $s: r.sig });
+    out.set(r.wallet, (out.get(r.wallet) ?? 0n) + BigInt(r.amountZats));
+  }
+  return out;
+}
+
 // ---- the team's ledger (src/epoch/split.ts) ----
 /** Records the team's gross share and the delivery reserve of a freshly finalized epoch. With no reserve there is nothing to wait for: the delivery is resolved at once. */
-export function setEpochTeamSplit(epochId: string, teamGross: bigint, reserve: bigint): void {
+export function setEpochTeamSplit(epochId: string, teamGross: bigint, reserve: bigint, shielded: bigint = 0n): void {
   getDb()
     .query(
-      `UPDATE epochs SET teamGrossZats = $g, deliveryReserveZats = $r,
+      `UPDATE epochs SET teamGrossZats = $g, deliveryReserveZats = $r, teamShieldedZats = $t,
          deliveryCostZats = CASE WHEN $r = '0' THEN '0' ELSE NULL END,
-         teamSolanaZats = CASE WHEN $r = '0' THEN $g ELSE NULL END WHERE id = $id`,
+         teamSolanaZats = CASE WHEN $r = '0' THEN $s ELSE NULL END WHERE id = $id`,
     )
-    .run({ $g: teamGross.toString(), $r: reserve.toString(), $id: epochId });
+    .run({ $g: teamGross.toString(), $r: reserve.toString(), $t: shielded.toString(), $s: (teamGross - shielded).toString(), $id: epochId });
+}
+
+/** The team's shielded slice as it really ended up (repriced by the swap, or 0 when the swap did not run and the slice went back to Solana ZEC). */
+export function setEpochTeamShielded(epochId: string, zats: bigint): void {
+  getDb().query("UPDATE epochs SET teamShieldedZats = $t WHERE id = $id").run({ $t: zats.toString(), $id: epochId });
 }
 
 export interface DeliveryResolution {
@@ -1079,8 +1137,8 @@ function sumColumn(sql: string, params: Record<string, string> = {}): bigint {
 function teamKeeperEntitlementZats(): bigint {
   return sumColumn(
     `SELECT CAST(CASE WHEN teamSolanaZats IS NOT NULL THEN teamSolanaZats
-                      WHEN swapState = 'submitted' THEN CAST(teamGrossZats AS INTEGER) - CAST(deliveryReserveZats AS INTEGER)
-                      ELSE teamGrossZats END AS TEXT) AS v
+                      WHEN swapState = 'submitted' THEN CAST(teamGrossZats AS INTEGER) - CAST(deliveryReserveZats AS INTEGER) - CAST(teamShieldedZats AS INTEGER)
+                      ELSE CAST(teamGrossZats AS INTEGER) - CAST(teamShieldedZats AS INTEGER) END AS TEXT) AS v
      FROM epochs WHERE status != 'harvesting' AND teamGrossZats != '0'`,
   );
 }
@@ -1107,6 +1165,7 @@ export interface TeamTotals {
   nativeZats: bigint;
   heldInKeeperZats: bigint; // not yet sent to a team wallet (all of it when none is configured)
   sweptZats: bigint;
+  shieldedZats: bigint; // the team's own shielded slice, paid to TEAM_ZCASH_ADDRESS (its repriced amount once the swap settled)
 }
 
 export function teamTotals(): TeamTotals {
@@ -1117,6 +1176,7 @@ export function teamTotals(): TeamTotals {
     nativeZats: sumColumn("SELECT teamNativeZats AS v FROM epochs WHERE status != 'harvesting'"),
     heldInKeeperZats: teamKeeperEntitlementZats() - sent,
     sweptZats: sent,
+    shieldedZats: sumColumn("SELECT teamShieldedZats AS v FROM epochs WHERE status != 'harvesting'"),
   };
 }
 
@@ -1171,10 +1231,21 @@ export function setUnsentPayoutAmount(epochId: string, wallet: string, kind: Pay
     .run({ $a: amountZats.toString(), $e: epochId, $w: wallet, $k: kind });
 }
 
-export function markPayoutSent(epochId: string, wallet: string, kind: PayoutKind, sig: string): void {
-  getDb()
+/** Returns the number of rows it closed (0 if the row was already sent): lets a caller make a coupled write conditional on this one actually happening. */
+export function markPayoutSent(epochId: string, wallet: string, kind: PayoutKind, sig: string): number {
+  return getDb()
     .query("UPDATE payouts SET sig = $sig, sentAt = $at, rawTx = NULL WHERE epochId = $e AND wallet = $w AND kind = $k AND sentAt IS NULL")
-    .run({ $sig: sig, $at: new Date().toISOString(), $e: epochId, $w: wallet, $k: kind });
+    .run({ $sig: sig, $at: new Date().toISOString(), $e: epochId, $w: wallet, $k: kind }).changes;
+}
+
+/** Records one signed Solana batch's pending signature across all its wallets in a single transaction: a crash can never leave part of a batch recorded and part fresh (which would make resume resend the whole batch AND re-pay the fresh tail). */
+export function markBatchPending(
+  epochId: string, wallets: string[], kind: PayoutKind, sig: string,
+  signed?: { rawTx: string; lastValidBlockHeight: number },
+): void {
+  getDb().transaction(() => {
+    for (const w of wallets) markPayoutPending(epochId, w, kind, sig, signed);
+  })();
 }
 
 export function getPayouts(epochId: string): PayoutRow[] {
@@ -1245,8 +1316,9 @@ export function listCarryWallets(): string[] {
 /** Moves a skipped payout's amount into carry and closes its row, in one write: a crash between the two must never count it twice. */
 export function carryAndClosePayout(epochId: string, wallet: string, kind: CarryKind, amountZats: bigint, marker: string): void {
   getDb().transaction(() => {
-    setCarry(wallet, kind, getCarry(wallet, kind) + amountZats);
-    markPayoutSent(epochId, wallet, kind, marker);
+    // Only add to carry when THIS call actually closes the row. A second call on an already-closed
+    // row (e.g. a run that lost its lock and re-ran the carry loop) must not increment carry again.
+    if (markPayoutSent(epochId, wallet, kind, marker) > 0) setCarry(wallet, kind, getCarry(wallet, kind) + amountZats);
   })();
 }
 

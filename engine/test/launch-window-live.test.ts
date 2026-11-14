@@ -17,6 +17,10 @@ import { config } from "../src/config";
 import * as db from "../src/db";
 import { createDbcConfig, ensureDbcConfig, recordKeeperIdentity } from "../src/dbc/setup";
 import { splitSwapFee } from "../src/dbc/tiers";
+import { reviewedTier } from "../src/dbc/reviewed";
+
+// The 1% tier carries a creator share since 9ed57a6 (2026-11-01): 25% of what Meteora leaves, 20% of the whole fee. These tests used to expect creator 0.
+const CREATOR_PCT_100 = reviewedTier(100)!.creatorFeePercentage;
 import { REVIEWED_TIERS } from "../src/dbc/reviewed";
 import { scheduleOfState, scheduleToJson } from "../src/dbc/window";
 import { waitForWindowToClose } from "../src/dbc/windowWait";
@@ -164,7 +168,7 @@ describe.if(live)("the launch window on the real DBC program (local validator, m
 
     // 1. the launcher's own first buy, in the launch transaction: the tier's fee (1,000,000 on 100,000,000), not the 99% a stranger would pay
     const afterFirst = await counters(poolId);
-    const first = splitSwapFee(FIRST, 10_000_000n, 0);
+    const first = splitSwapFee(FIRST, 10_000_000n, CREATOR_PCT_100);
     expect(sum(afterFirst)).toBe(1_000_000n);
     expect(afterFirst).toEqual({ partner: first.partner, creator: first.creator, protocol: first.meteora });
 
@@ -206,7 +210,7 @@ describe.if(live)("the launch window on the real DBC program (local validator, m
     expect(second).toBeLessThan(5); // still inside the window
     const numerator = numeratorAtSecond(TIER_100, second);
     const charged = minus(await counters(poolId), before);
-    const model = splitSwapFee(AMOUNT, numerator, 0);
+    const model = splitSwapFee(AMOUNT, numerator, CREATOR_PCT_100);
     expect(charged).toEqual({ partner: model.partner, creator: model.creator, protocol: model.meteora });
     expect(sum(charged)).toBe(ceilFee(AMOUNT, numerator));
     expect(sum(charged)).toBeGreaterThan(1_000_000n); // more than the tier fee: the window really charged
@@ -229,7 +233,7 @@ describe.if(live)("the launch window on the real DBC program (local validator, m
     const before2 = await counters(poolId);
     const buy2 = await api("POST", `/coins/${mint}/trade-tx`, { wallet: buyer.publicKey.toBase58(), side: "buy", amount: "123456789", slippageBps: 100 });
     await send(buy2.body.tx as string, buyer);
-    const flat = splitSwapFee(123_456_789n, 10_000_000n, 0);
+    const flat = splitSwapFee(123_456_789n, 10_000_000n, CREATOR_PCT_100);
     expect(minus(await counters(poolId), before2)).toEqual({ partner: flat.partner, creator: flat.creator, protocol: flat.meteora });
     expect(buy2.body.quote.feeZec).toBe(flat.fee.toString());
   }, 180_000);

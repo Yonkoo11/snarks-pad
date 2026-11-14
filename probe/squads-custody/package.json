@@ -1,0 +1,16 @@
+{
+  "name": "snarks-probe-squads-custody",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "description": "F-037: DBC fee_claimer behind a Squads v4 vault (keeper proposes, owner approves, keeper executes)",
+  "dependencies": {
+    "@meteora-ag/dynamic-bonding-curve-sdk": "1.5.13",
+    "@meteora-ag/cp-amm-sdk": "1.5.1",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "@sqds/multisig": "^2.1.4",
+    "bn.js": "^5.2.5"
+  }
+}

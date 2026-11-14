@@ -22,7 +22,8 @@ export async function claimerFor(address: PublicKey): Promise<FeeClaimer> {
   if (multisig && address.equals(vaultOf(multisig))) {
     // the test network's stand-in owner co-signs the keeper's claims (config.devnetCoSignerKeypair is null outside devnet mode)
     const coSigner = config.devnetCoSignerKeypair ? loadKeypairFile(config.devnetCoSignerKeypair) : null;
-    return SquadsVaultFeeClaimer.create({ multisigPda: multisig, keeper, coSigner });
+    // PAD_CLAIM_BATCH=1: one Squads batch proposal per round (one owner approval) instead of one proposal per claim.
+    return SquadsVaultFeeClaimer.create({ multisigPda: multisig, keeper, coSigner, batch: config.epoch.claimBatch });
   }
   throw new Error(`no claimer for fee claimer ${address.toBase58()}: it is neither the keeper key nor the vault of SQUADS_MULTISIG`);
 }

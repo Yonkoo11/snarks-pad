@@ -10,6 +10,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { config } from "../src/config";
+import { teamShareOfClaimBps } from "../src/dbc/tiers";
 import { getConnection } from "../src/solana";
 
 async function validatorUp(): Promise<boolean> {
@@ -122,7 +123,7 @@ describe.if(await validatorUp())("the keeper killed mid-epoch and restarted (rea
         expect((await zecOf(h)) - BigInt(seed.before[h]!)).toBe(want);
         paid += want;
       }
-      expect(team).toBe((BigInt(seed.accrued) * 2500n) / 10_000n); // the owner policy: the team keeps 25% of the claim
+      expect(team).toBe((BigInt(seed.accrued) * BigInt(teamShareOfClaimBps(100))) / 10_000n); // the tier policy (a0cf586): holders get 25% of the whole fee; 58.33% of a 1% claim with the 25% creator share
       expect(paid + carried + team).toBe(BigInt(seed.accrued)); // nothing lost, nothing invented
       report.push(`round ${round} (${graceful ? "SIGTERM" : "SIGKILL"} after ${delay} ms, state at kill: ${JSON.stringify(atKill)}): paid ${paid} of ${seed.accrued}`);
     }

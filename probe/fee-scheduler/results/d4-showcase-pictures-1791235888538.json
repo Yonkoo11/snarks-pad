@@ -1,0 +1,32 @@
+{
+  "probe": "D-4 showcase pictures",
+  "cluster": "devnet",
+  "api": "https://snarks.fun/api",
+  "at": "2026-10-05T21:31:28.538Z",
+  "featured": "EU2XTAhJGDKNBbSQZ4dQ7K3nNDR3Sjkxeh5nt3ZbK3KR,3PVAimDnbrejnULMVCngBdFvfmHNbztxP2ubvFX7EyAF,BtY8C6YpvSdUPB7me87gRUBDudKKCoBC68AjVQrpf7cq",
+  "links": {
+    "website": "https://snarks.fun",
+    "x": "@SnarksPad"
+  },
+  "firstBuyZats": "10000000",
+  "coins": [
+    {
+      "symbol": "GREENS",
+      "tier": 200,
+      "imageUrl": "https://snarks.fun/i/0ed451d51fcc77f412f75098.png",
+      "mint": "3PVAimDnbrejnULMVCngBdFvfmHNbztxP2ubvFX7EyAF",
+      "poolId": "2s3dvH2DxRRfy81GvXVYk3znfwBq78ccmgewAZfXuznJ",
+      "sig": "5K6YXt2MN3TQhCGVGSK61cG1Y5QHhzpnB8V1nXp4WHqzysgHpnt5Wmr6uJkEfyYhewpQFuS4gcYsmw3UdJBrHXfi",
+      "activation": 1791235857
+    },
+    {
+      "symbol": "BLUES",
+      "tier": 600,
+      "imageUrl": "https://snarks.fun/i/639a6bfe644b0b36e9329266.png",
+      "mint": "BtY8C6YpvSdUPB7me87gRUBDudKKCoBC68AjVQrpf7cq",
+      "poolId": "JE2MeBX6FC8JNHN5WzVtXcFeyTt8wG5vN8TfBrQzXCsg",
+      "sig": "4xQbFpFKp6G8uT72kTgk9n9HRoE3txKrB7BNnxqMvDwHAeqZXjPq6fC4ACY4Z4E2XwhnLduTc8qswgQsZTTpBHRV",
+      "activation": 1791235881
+    }
+  ]
+}

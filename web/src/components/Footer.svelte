@@ -2,16 +2,16 @@
   import { X_HANDLE } from '../lib/site'
   import { pal } from '../lib/pal.svelte'
   const product = [
-    ['#/', 'Pad'], ['#/coins', 'Coins'], ['#/launch', 'Launch a coin'], ['#/shielded', 'Shielded delivery'], ['#/payouts', 'Payouts'], ['#/how', 'How it works'],
+    ['/', 'Pad'], ['/coins', 'Coins'], ['/launch', 'Launch a coin'], ['/shielded', 'Shielded delivery'], ['/payouts', 'Payouts'], ['/stats', 'Stats'], ['/how', 'How it works'],
   ] as const
-  const legal = [['#/terms', 'Terms of use'], ['#/privacy', 'Privacy'], ['#/risk', 'Risk notice']] as const
+  const legal = [['/terms', 'Terms of use'], ['/privacy', 'Privacy'], ['/risk', 'Risk notice']] as const
 </script>
 
 <footer class="foot">
   <div class="wrap inner">
     <div class="cols">
       <div class="brandcol">
-        <a class="brand" href="#/" aria-label="SNARKS pad, home">
+        <a class="brand" href="/" aria-label="SNARKS pad, home">
           <img src="/mascot-256.jpg" alt="" width="32" height="32" />
           <span class="word">SNARKS pad</span>
         </a>

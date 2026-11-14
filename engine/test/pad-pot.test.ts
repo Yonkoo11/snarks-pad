@@ -5,7 +5,7 @@ import { handleRequest } from "../src/api";
 import { config } from "../src/config";
 import { buildPadPot, clearPadPot, padPotOf } from "../src/dbc/pot";
 
-const read = (curve: bigint, pool: bigint, readAtMs: number) => ({ curve, pool, readAtMs });
+const read = (curve: bigint, pool: bigint, readAtMs: number) => ({ curve, pool, readAtMs, tierBps: 100, creatorPct: 0 }); // coins on the first 1% setup (creator 0); the new setup is in tiers.test.ts
 
 describe("the pad's pot", () => {
   test("adds the curve and pool fees of every read coin, splits them as a claim would, and is dated by the oldest read", () => {
@@ -34,6 +34,8 @@ describe("the pad's pot", () => {
     expect(padPotOf([], 40_000)).not.toBe(first);
     const view = await first;
     expect(view).toMatchObject({ coins: 0, unread: 0, accruedZats: "0" });
+    // once a read has succeeded, a due read runs in the background and the last good pot is served at once
+    expect(await padPotOf([], 80_000)).toEqual(view);
   });
 
   test("the route exists and answers JSON (an unknown path is 404)", async () => {

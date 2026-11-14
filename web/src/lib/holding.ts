@@ -35,6 +35,15 @@ export async function readBalances(wallet: string, mint: string, quoteMint: stri
   return { token, zec }
 }
 
+/** Just the wallet's native SOL, in lamports, for the trade box's fee guard. null = not known, never 0. */
+export async function readSolBalance(wallet: string): Promise<bigint | null> {
+  if (!USE_REAL) return 5_000_000n // enough for the fee, so the mock never shows the guard
+  let owner: PublicKey
+  try { owner = new PublicKey(wallet) } catch { return null }
+  try { return BigInt(await new Connection(RPC, 'confirmed').getBalance(owner)) }
+  catch { return null }
+}
+
 /** Just the wallet's Solana ZEC, in zats, for the Launch page's Max: the pad's own quote mint (GET /tiers) names the token on every network. null = not known (no mint named, no RPC answer), never 0. */
 export async function readZecBalance(wallet: string, quoteMint: string | null): Promise<bigint | null> {
   if (!USE_REAL) return MOCK.zec

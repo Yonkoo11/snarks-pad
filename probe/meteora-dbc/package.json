@@ -1,0 +1,16 @@
+{
+  "name": "snarks-probe-meteora-dbc",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "description": "F-036: Meteora Dynamic Bonding Curve as the launch layer (ZEC quote, holder-fee stream, migration)",
+  "dependencies": {
+    "@meteora-ag/dynamic-bonding-curve-sdk": "latest",
+    "@meteora-ag/cp-amm-sdk": "latest",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "bn.js": "^5.2.5",
+    "decimal.js": "^10.6.0"
+  }
+}

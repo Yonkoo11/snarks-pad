@@ -4,6 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { config } from "../src/config";
+import { teamShareOfClaimBps } from "../src/dbc/tiers";
 import { getConnection } from "../src/solana";
 
 async function validatorUp(): Promise<boolean> {
@@ -37,15 +38,17 @@ describe.if(await validatorUp())("snapshot sniping against a real coin", () => {
     expect(sniper).toBeGreaterThan(holdersPool / 2n); // most of what the holders were to split
   }, 120_000);
 
-  test("a buyer that arrives after the window samples gets ~0 of the claim; holders present throughout split it", () => {
+  // Owner policy 2026-10-14 (f89a5b7): the weight is the claim-time balance alone; the window samples only gate the claim.
+  // The sniper defence of audit O-1 was traded away on purpose (see snapshots.ts header), so a late buyer who holds at the claim IS paid.
+  // What still holds: the claim runs (gate passed), the team keeps what leaves holders 25% of the whole fee (a0cf586; 58.33% of a 1% claim with the 25% creator share), and everything else goes to claim-time holders.
+  test("a buyer that arrives after the window samples is paid on its claim-time balance; team per tier policy, holders split the rest", () => {
     const out = attack({ PAD_SNAPSHOT_MIN_SAMPLES: "3" });
     const claimed = BigInt(out.harvest[0]!.soldForZatsQuote);
     expect(claimed).toBeGreaterThan(0n);
-    expect(BigInt(out.shares[out.sniper] ?? "0")).toBe(0n);
-    const paid = BigInt(out.shares[out.honest] ?? "0") + BigInt(out.shares[out.creator] ?? "0");
+    expect(BigInt(out.shares[out.sniper] ?? "0")).toBeGreaterThan(0n);
+    const paid = BigInt(out.shares[out.honest] ?? "0") + BigInt(out.shares[out.creator] ?? "0") + BigInt(out.shares[out.sniper] ?? "0");
     const team = BigInt(out.harvest[0]!.teamZats);
-    expect(team).toBe((claimed * 2500n) / 10_000n); // the owner policy: the team keeps 25%
-    expect(paid + team).toBe(claimed); // everything else went to the holders that stayed
-    expect(BigInt(out.shares[out.honest] ?? "0")).toBeGreaterThan(0n);
+    expect(team).toBe((claimed * BigInt(teamShareOfClaimBps(100))) / 10_000n);
+    expect(paid + team).toBe(claimed);
   }, 120_000);
 });

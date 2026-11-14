@@ -96,7 +96,7 @@
     {:else}
       {#each view as x (x.id)}
         {#if x.kind === 'round'}
-          <a class="round" class:new={fresh.has(x.id)} href="#/payouts" title="Open the payouts page">
+          <a class="round" class:new={fresh.has(x.id)} href="/payouts" title="Open the payouts page">
             <span class="perf" aria-hidden="true"></span>
             <span class="rt"><b class="caps">Round {x.n}</b> paid {x.paid} {x.paid === 1 ? 'wallet' : 'wallets'}, {zec(x.holdersZats, 4)} ZEC to holders</span>
             <span class="muted when">{ago(new Date(x.at).toISOString(), now)}</span>
@@ -122,7 +122,7 @@
 
 <style>
   .tl { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; height: 100%; position: relative; }
-  .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); }
+  .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); }
   .chips button { flex: none; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-full); background: var(--paper-3); color: var(--ink-2); font: inherit; font-size: var(--t-11); font-weight: 700; cursor: pointer; }
   .chips button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
   .chips .pause { margin-left: auto; background: transparent; box-shadow: inset 0 0 0 1px var(--line); }

@@ -8,28 +8,29 @@ import { config } from "../src/config";
 import BN from "bn.js";
 import { DAMM_V2_MIGRATION_FEE_ADDRESS, getExcludedFeeAmount, splitFees, type PoolFeesConfig } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import { DEFAULT_TIER_BPS, REVIEWED_CONFIG, REVIEWED_TIERS, TIER_MENU_BPS, reviewedTier } from "../src/dbc/reviewed";
-import { feeNumeratorOf, roundTripCostBps, splitSwapFee, tierShares, tradeSplit } from "../src/dbc/tiers";
+import { feeNumeratorOf, roundTripCostBps, splitSwapFee, teamShareOfClaimBps, tierShares, tradeSplit } from "../src/dbc/tiers";
 
 /** 100 whole ZEC in zats: "per $100" is per 100 units of the quote asset, the unit the research table uses. */
 const HUNDRED = 100n * 100_000_000n;
 
 const EXPECTED_PER_100: Record<number, { fee: bigint; meteora: bigint; creator: bigint; partner: bigint; holders: bigint; team: bigint }> = {
   // zats out of 10,000,000,000
-  100: { fee: 100_000_000n, meteora: 20_000_000n, creator: 0n, partner: 80_000_000n, holders: 10_000_000n, team: 70_000_000n },
-  200: { fee: 200_000_000n, meteora: 40_000_000n, creator: 80_000_000n, partner: 80_000_000n, holders: 10_000_000n, team: 70_000_000n },
-  400: { fee: 400_000_000n, meteora: 80_000_000n, creator: 240_000_000n, partner: 80_000_000n, holders: 10_000_000n, team: 70_000_000n },
-  // 83% is the closest whole percent to the 83.33% that would leave exactly 0.80%: 480,000,000 x 83 / 100 = 398,400,000 creator
-  600: { fee: 600_000_000n, meteora: 120_000_000n, creator: 398_400_000n, partner: 81_600_000n, holders: 10_200_000n, team: 71_400_000n },
-  1000: { fee: 1_000_000_000n, meteora: 200_000_000n, creator: 720_000_000n, partner: 80_000_000n, holders: 10_000_000n, team: 70_000_000n },
+  // new 1% setup (2026-11-01): the creator takes 25% of what is left after Meteora's 20% = 0.20% of the trade. Holders 25.002 of 100 (team share is whole bps: 5833 of the 60 claimed)
+  100: { fee: 100_000_000n, meteora: 20_000_000n, creator: 20_000_000n, partner: 60_000_000n, holders: 25_002_000n, team: 34_998_000n },
+  200: { fee: 200_000_000n, meteora: 40_000_000n, creator: 80_000_000n, partner: 80_000_000n, holders: 50_000_000n, team: 30_000_000n },
+  // creator and vault each take half of what is left after Meteora's 20%, so the vault's share of volume grows with the fee (2026-10-28)
+  400: { fee: 400_000_000n, meteora: 80_000_000n, creator: 160_000_000n, partner: 160_000_000n, holders: 100_000_000n, team: 60_000_000n },
+  600: { fee: 600_000_000n, meteora: 120_000_000n, creator: 240_000_000n, partner: 240_000_000n, holders: 150_000_000n, team: 90_000_000n },
+  1000: { fee: 1_000_000_000n, meteora: 200_000_000n, creator: 400_000_000n, partner: 400_000_000n, holders: 250_000_000n, team: 150_000_000n },
 };
 
 describe("the menu", () => {
-  test("is exactly 1%, 2%, 4%, 6% and 10%, and tier 1% is the config SNARKS launched on", () => {
+  test("is exactly 1%, 2%, 4%, 6% and 10%, and tier 1% is SNARKS' config except the creator share (new setup 25, the older one 0)", () => {
     expect([...TIER_MENU_BPS]).toEqual([100, 200, 400, 600, 1000]);
     expect(DEFAULT_TIER_BPS).toBe(100);
     const t = REVIEWED_TIERS[100]!;
     expect([t.bps, t.creatorFeePercentage, t.migrationFeeOption, t.dammMigrationConfig, t.partnerLockedLpPercentage, t.creatorLockedLpPercentage]).toEqual([
-      REVIEWED_CONFIG.feeBps, 0, REVIEWED_CONFIG.migrationFeeOption, REVIEWED_CONFIG.dammMigrationConfig, 100, 0,
+      REVIEWED_CONFIG.feeBps, 25, REVIEWED_CONFIG.migrationFeeOption, REVIEWED_CONFIG.dammMigrationConfig, 100, 0,
     ]);
   });
 
@@ -51,19 +52,18 @@ describe("the menu", () => {
       const t = REVIEWED_TIERS[bps]!;
       expect(t.partnerLockedLpPercentage + t.creatorLockedLpPercentage).toBe(100);
     }
-    expect(TIER_MENU_BPS.map((b) => REVIEWED_TIERS[b]!.creatorLockedLpPercentage)).toEqual([0, 50, 75, 83, 83]);
-    expect(TIER_MENU_BPS.map((b) => REVIEWED_TIERS[b]!.creatorFeePercentage)).toEqual([0, 50, 75, 83, 90]);
+    expect(TIER_MENU_BPS.map((b) => REVIEWED_TIERS[b]!.creatorLockedLpPercentage)).toEqual([0, 50, 50, 50, 50]);
+    expect(TIER_MENU_BPS.map((b) => REVIEWED_TIERS[b]!.creatorFeePercentage)).toEqual([25, 50, 50, 50, 50]);
   });
 
-  test("the vault earns the same share of volume after graduation as on the curve (0.80%; 0.816% at 6%, and at 10% once it is in the 6% pool)", () => {
-    for (const bps of TIER_MENU_BPS) {
+  test("the vault earns the same share of volume after graduation as on the curve (0.40 x the fee; at 10% once it is in the 6% pool)", () => {
+    for (const bps of TIER_MENU_BPS.filter((x) => x !== 100)) {
       const t = REVIEWED_TIERS[bps]!;
       const onCurve = (bps * 0.8 * (100 - t.creatorFeePercentage)) / 100; // bps of volume
       const afterGraduation = (t.postGraduationFeeBps * 0.8 * t.partnerLockedLpPercentage) / 100;
-      // the 10% tier graduates into the 6% pool (17% LP): it pays the vault what the 6% tier does, 0.816%, not the 0.80% of its curve
-      expect(afterGraduation).toBeCloseTo(bps === 1000 ? 81.6 : onCurve, 6);
-      expect(onCurve).toBeGreaterThanOrEqual(80);
-      expect(onCurve).toBeLessThan(81.7);
+      expect(onCurve).toBeCloseTo(bps * 0.4, 6);
+      // the 10% tier graduates into the 6% pool: it pays the vault what the 6% tier does (2.4%), not the 4% of its curve
+      expect(afterGraduation).toBeCloseTo(bps === 1000 ? 240 : onCurve, 6);
     }
   });
 
@@ -83,11 +83,13 @@ describe("the exact split of a $100 trade, Meteora / creator / holders / team", 
     expect(s.meteora + s.creator + s.holders + s.team).toBe(s.fee);
   });
 
-  test("holders get 0.10% and the team 0.70% of volume at every tier except 6%, which leaves 0.102% and 0.714%", () => {
+  test("holders get 25% of the WHOLE fee at every tier: 31.25% of the claim on the 1% tier, 62.5% on the rest", () => {
     for (const bps of TIER_MENU_BPS) {
       const s = tradeSplit(HUNDRED, bps);
-      if (bps === 600) expect([s.holders, s.team]).toEqual([10_200_000n, 71_400_000n]);
-      else expect([s.holders, s.team]).toEqual([10_000_000n, 70_000_000n]);
+      // the 100-ZEC trade's fees divide evenly; the 1% tier's team share is whole bps (5833 of the 60 claimed), so holders get up to 0.01% of the fee more, never less
+      expect(s.holders >= s.fee / 4n && s.holders - s.fee / 4n <= s.fee / 10_000n).toBe(true);
+      expect(s.meteora + s.creator + s.holders + s.team).toBe(s.fee);
+      expect([2500, 2501]).toContain(tierShares(bps).holdersBps);
     }
   });
 });
@@ -141,11 +143,11 @@ describe("rounding, from the program source", () => {
 describe("shares of the whole fee, for the copy", () => {
   test("Meteora 20% at every tier; creator, holders and team fill the rest; each tier's five numbers add to 100%", () => {
     expect(TIER_MENU_BPS.map((b) => tierShares(b))).toEqual([
-      { meteoraBps: 2000, creatorBps: 0, claimedBps: 8000, holdersBps: 1000, teamBps: 7000 },
-      { meteoraBps: 2000, creatorBps: 4000, claimedBps: 4000, holdersBps: 500, teamBps: 3500 },
-      { meteoraBps: 2000, creatorBps: 6000, claimedBps: 2000, holdersBps: 250, teamBps: 1750 },
-      { meteoraBps: 2000, creatorBps: 6640, claimedBps: 1360, holdersBps: 170, teamBps: 1190 },
-      { meteoraBps: 2000, creatorBps: 7200, claimedBps: 800, holdersBps: 100, teamBps: 700 },
+      { meteoraBps: 2000, creatorBps: 2000, claimedBps: 6000, holdersBps: 2501, teamBps: 3499 },
+      { meteoraBps: 2000, creatorBps: 4000, claimedBps: 4000, holdersBps: 2500, teamBps: 1500 },
+      { meteoraBps: 2000, creatorBps: 4000, claimedBps: 4000, holdersBps: 2500, teamBps: 1500 },
+      { meteoraBps: 2000, creatorBps: 4000, claimedBps: 4000, holdersBps: 2500, teamBps: 1500 },
+      { meteoraBps: 2000, creatorBps: 4000, claimedBps: 4000, holdersBps: 2500, teamBps: 1500 },
     ]);
     for (const b of TIER_MENU_BPS) {
       const s = tierShares(b);
@@ -191,5 +193,16 @@ describe("dbc/reviewed.ts equals audit/CONFIG-REVIEW-TIERS.md", () => {
       expect(line).toBeDefined();
       for (const v of [s.meteora, s.creator, s.partner, s.holders, s.team]) expect(line).toContain(v.toLocaleString("en-US"));
     }
+  });
+});
+
+describe("teamShareOfClaimBps", () => {
+  test("6875 on the 1% tier and 3750 above it, so holders keep 25% of the whole fee; the env ceiling only lowers it", () => {
+    expect(teamShareOfClaimBps(100, undefined, 0)).toBe(6875); // a coin on the first 1% setup (creator 0)
+    expect(teamShareOfClaimBps(100)).toBe(5833); // a coin on the new 1% setup (creator 25 of the 80 left after Meteora)
+    expect(teamShareOfClaimBps(100, undefined, 25)).toBe(5833);
+    for (const bps of [200, 400, 600, 1000]) expect(teamShareOfClaimBps(bps)).toBe(3750);
+    expect(teamShareOfClaimBps(200, 2000)).toBe(2000);
+    expect(teamShareOfClaimBps(200, 9000)).toBe(3750);
   });
 });

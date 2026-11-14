@@ -2,7 +2,8 @@
 # Health check (systemd timer, every 5 minutes). Exits 1, writes a line to the journal and posts to the optional
 # webhook (ALERT_WEBHOOK_URL) and to Telegram (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, both needed) when: the API does
 # not answer, payouts are paused, an epoch needs attention, the keeper's health log is
-# older than 15 minutes (it writes a heartbeat every 10), the API or keeper unit is not active, the disk is over
+# older than 15 minutes (it writes a heartbeat every 10), the API or keeper unit is not active, a hand-started keeper copy
+# (transient run-u<N>.service running scripts/keeper.ts as the instance user) is running beside the keeper unit, the disk is over
 # 85% full, or the server's clock is not synchronised (the launch window's fee is read off the clock: ops/timesync.sh,
 # ops/MAINNET-RUNBOOK.md G14). Needs curl, jq, sqlite3 and timedatectl.
 # Which instance: PAD_INSTANCE from that instance's engine.env (snarks, the devnet demo, when it is not set); its API
@@ -97,6 +98,13 @@ else
   problems+=("no keeper health log")
 fi
 for u in "$INSTANCE-api" "$INSTANCE-keeper"; do systemctl is-active --quiet "$u" || problems+=("$u is not active"); done
+# A keeper started by hand through svc-run.sh without --name runs in a transient run-u<N>.service with the code and env of the day it was
+# started, invisible to ps from other users and never restarted by a deploy (2026-11-06: one started on Oct 16 wrote a payout round with old rules).
+for u in $(systemctl list-units --type=service --state=running --plain --no-legend 'run-u*' 2>/dev/null | awk '{print $1}'); do
+  systemctl show -p ExecStart --value "$u" 2>/dev/null | grep -q 'scripts/keeper.ts' || continue
+  [ "$(systemctl show -p User --value "$u" 2>/dev/null)" = "$INSTANCE" ] || continue
+  problems+=("hand-started keeper copy $u is running beside $INSTANCE-keeper with old code: sudo systemctl stop $u")
+done
 use="$(df --output=pcent "/var/lib/$INSTANCE" | tail -1 | tr -dc 0-9)"
 [ "$use" -lt 85 ] || problems+=("disk ${use}% full")
 case "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" in

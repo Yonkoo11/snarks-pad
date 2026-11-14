@@ -21,17 +21,20 @@
   // fetched on first visit. import() caches, so a return to a page mounts it at once.
   const Coins = () => import('./routes/Coins.svelte')
   const Launch = () => import('./routes/Launch.svelte')
+  const LaunchZcash = () => import('./routes/LaunchZcash.svelte')
   const Shielded = () => import('./routes/Shielded.svelte')
   const Profile = () => import('./routes/Profile.svelte')
   const Me = () => import('./routes/Me.svelte')
   const Treasury = () => import('./routes/Treasury.svelte')
+  const StatsPage = () => import('./routes/Stats.svelte')
   const How = () => import('./routes/How.svelte')
+  const Creators = () => import('./routes/Creators.svelte')
   const Legal = () => import('./routes/Legal.svelte')
   const r = $derived(router.route)
   // One title per page; the coin page writes its own once the coin is known, and the profile page always writes its own (a tab click must not put the generic one back).
   const titles = {
-    home: 'SNARKS pad', coins: 'Every coin, SNARKS pad', coin: 'Coin, SNARKS pad', me: 'Your profile, SNARKS pad', launch: 'Launch a coin, SNARKS pad', shielded: 'Shielded delivery, SNARKS pad', treasury: 'Payouts, SNARKS pad',
-    how: 'How it works, SNARKS pad', terms: 'Terms of use, SNARKS pad', privacy: 'Privacy, SNARKS pad', risk: 'Risk notice, SNARKS pad', missing: 'Page not found, SNARKS pad',
+    home: 'SNARKS pad', coins: 'Every coin, SNARKS pad', coin: 'Coin, SNARKS pad', me: 'Your profile, SNARKS pad', launch: 'Launch a coin, SNARKS pad', 'launch-zcash': 'Launch from a Zcash wallet, SNARKS pad', shielded: 'Shielded delivery, SNARKS pad', treasury: 'Payouts, SNARKS pad', stats: 'Stats, SNARKS pad',
+    how: 'How it works, SNARKS pad', creators: 'Creator competition, SNARKS pad', terms: 'Terms of use, SNARKS pad', privacy: 'Privacy, SNARKS pad', risk: 'Risk notice, SNARKS pad', missing: 'Page not found, SNARKS pad',
   } as const
   $effect(() => { if (r.name !== 'profile') document.title = titles[r.name] })
   // A route change moves focus to the page region, so a keyboard or screen-reader user lands on the
@@ -91,15 +94,18 @@
   {:else if r.name === 'me'}{#await Me() then M}<M.default tab={r.tab} />{/await}
   {:else if r.name === 'coins'}{#await Coins() then M}<M.default />{/await}
   {:else if r.name === 'launch'}{#await Launch() then M}<M.default />{/await}
+  {:else if r.name === 'launch-zcash'}{#await LaunchZcash() then M}<M.default />{/await}
   {:else if r.name === 'shielded'}{#await Shielded() then M}<M.default />{/await}
   {:else if r.name === 'treasury'}{#await Treasury() then M}<M.default />{/await}
+  {:else if r.name === 'stats'}{#await StatsPage() then M}<M.default />{/await}
   {:else if r.name === 'how'}{#await How() then M}<M.default />{/await}
+  {:else if r.name === 'creators'}{#await Creators() then M}<M.default />{/await}
   {:else if r.name === 'terms' || r.name === 'privacy' || r.name === 'risk'}{#key r.name}{#await Legal() then M}<M.default kind={r.name} />{/await}{/key}
   {:else}
     <section class="wrap missing">
       <h1 class="display">No page here.</h1>
       <p class="muted measure">The link may be mistyped, or it points at a coin that was never launched on this pad.</p>
-      <a class="btn primary" href="#/">See the coins</a>
+      <a class="btn primary" href="/">See the coins</a>
     </section>
   {/if}
 </main>

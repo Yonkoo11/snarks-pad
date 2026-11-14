@@ -89,7 +89,7 @@ describe("cadence", () => {
     const state = newSchedulerState();
     for (; clock.now <= T0 + 20 * DAY; clock.now += HOUR) await keeperTick(deps, state, { ...cadence, resumeEveryMs: 0 });
     expect(flags).toEqual([[2, true], [4, false], [6, false], [8, false], [10, true], [12, false], [14, false], [16, false], [18, true], [20, false]]);
-  });
+  }, 30_000); // 480 hourly ticks, each reading the shared test database: slower than bun's 5 s default as that file grows
 
   test("the first epoch can be pinned to an instant", () => {
     db.getDb().query("DELETE FROM meta WHERE key = ?").run(SCHEDULER_NOOP_META);

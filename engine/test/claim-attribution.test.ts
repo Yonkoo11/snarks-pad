@@ -79,7 +79,7 @@ describe("audit S6-A1: a measured claim with no harvest row keeps the draft open
     expect(db.listMeasuredClaimsWithoutHarvest(draftId)).toEqual([]);
     const harvest = db.listEpochCoinHarvests(draftId).find((h) => h.mint === coin.mint);
     expect(harvest?.soldForZatsQuote).toBe("1000");
-    expect(db.combineEpochCoinShares(draftId).get(holder)).toBe(125n); // 12.5% to the holder, the team keeps 87.5%
+    expect(db.combineEpochCoinShares(draftId).get(holder)).toBe(313n); // 31.25% to the holder (the team's 68.75% is floored: 687, so the holder gets the odd zat), the team keeps the rest
   });
 
   test("a chain-down error is not swallowed per coin: the run fails, the scheduler backs off, the draft stays", async () => {

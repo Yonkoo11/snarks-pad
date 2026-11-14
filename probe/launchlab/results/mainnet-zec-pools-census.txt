@@ -1,0 +1,17 @@
+ZEC-quoted LaunchLab pools: 8330
+4E876qZTE9FJMrBzgVtBrSrzz2TLivB5Y5QXPjB4gZL7 "StonkFun" https://www.stonkfun.xyz pools 2011 token2022Base 2011 migrated 11 transferFeeAuth 5KXDF6QnqhBj72hDtJNkkpFaQVUfbFXNybMsp3DiK6tD
+6BwHHDg3u1854jC8PDLXvR4spTcLNaoBxLJNGC4nTESt "StonkFun" https://www.stonkfun.xyz pools 6264 token2022Base 6264 migrated 226 transferFeeAuth 5KXDF6QnqhBj72hDtJNkkpFaQVUfbFXNybMsp3DiK6tD
+FfYek5vEz23cMkWsdJwG2oa6EphsvXSHrGpdALN4g6W1 "letsbonk.fun" https://letsbonk.fun/ pools 23 token2022Base 0 migrated 2 transferFeeAuth 11111111111111111111111111111111
+5GvceFHykzMeRpfsyA6jz3bmie51aY8AjqfbeSP33QT2 "pixpump.fun" https://pixpump.fun pools 4 token2022Base 4 migrated 0 transferFeeAuth HcMKonjvjPeKBzQdfHypyAS1FU2Mt2BtfgqnQDQVq9Ey
+9Se5Uic72Hu2xDiawh73xQZwfqh4Z8YeNa5qLUQ6ME29 "ZAT" https://zat.fun pools 2 token2022Base 0 migrated 0 transferFeeAuth CrGVR2G18rLyZ5truQXHQuFeywDLnKEQ3kKd3ic7L7uo
+BuM6KDpWiTcxvrpXywWFiw45R2RNH8WURdvqoTDV1BW4 "letsbonk.fun" https://letsbonk.fun/ pools 6 token2022Base 0 migrated 0 transferFeeAuth 11111111111111111111111111111111
+3PMdbgKGLyvVn3ZhVNCQ84JjXvMUkhzTwGhMVnE7v4xJ "Lesgo" https://www.lesgo.fun pools 9 token2022Base 6 migrated 1 transferFeeAuth HW4S7HSjrfMS7BzePVJQR7jsN1E7n3EST4Sud92dUPGT
+82NMHVCKwehXgbXMyzL41mvv3sdkypaMCtTxvJ4CtTzm "letsbonk.fun" https://letsbonk.fun/ pools 2 token2022Base 0 migrated 0 transferFeeAuth 11111111111111111111111111111111
+5zZFa8KitVsp3qGDvCQeDZgn5YEKxAASA5EQTjVzobcX "Forge" https://forgepad.fun pools 2 token2022Base 0 migrated 0 transferFeeAuth 8KXqQwtrgtKxNfTWYsN34XNKXVQQR78JZfgbLorNL2n1
+Guw2pGYsgodSqe5kJ8btj5YHTo8SDXUdsWaaW3N1TtzG "xstok 1pct" https://xstok.fun pools 1 token2022Base 1 migrated 1 transferFeeAuth 8ZeY1dBtj9fdkJ9RhnVKFKhymRqdsbNPra8DXSFvsyYE
+5dexcNh43WzWmbwNPrPzf8YGTsvPpgpmPp3Qxco5WwV6 "MAG5 test" https://punzrh.com pools 1 token2022Base 1 migrated 1 transferFeeAuth 3PgR1fa8A2hkMwfLoMJ7zn8ZUYsGVV91qw5X7uxtcJCp
+3om3BermKeuUVXEbtktzkiuPh4mY5fn1c8cNh1TR3DUj "Pairz" https://pairz.fun pools 1 token2022Base 1 migrated 0 transferFeeAuth B5BPPsSFUZ7zvKCCXamgjsWzLtLD3ARn2xSuJqiJfzBw
+6Cg4xZtRq8uTYt8bT3pEWuXR1Uon1TL7xu6mzR4p5pnV "DripDrop" https://dripdrop.wtf/ pools 1 token2022Base 1 migrated 0 transferFeeAuth HKdKC62KeRJF9p7V5iquXnVPU6ArEtNVyeMFYtzLH2Sq
+D3uURQqzNGon52AEHkmtbtsPiaD5S7HYkf2ew4u6iH26 "BasedPad" https://basedpad.fun pools 1 token2022Base 0 migrated 0 transferFeeAuth 2B5XMMagmor3ZgESGXgmhnkdZMJrQnuaJfmrG963tSWG
+DWF2p3B6wg8qpe9jJXncQiYyEWtdJyM1BBcvf1V5GPDR "MEMEx" https://launchmemex.fun/ pools 1 token2022Base 0 migrated 0 transferFeeAuth 31JZv3wuNZXgpa3Um6F4yBVrwgi6LrJkDLty17gbH6VY
+79NzRiGRkYdfhCXUvgquCE7QR1BU476L7jhNMgpRFxxb "sunrise"  pools 1 token2022Base 1 migrated 0 transferFeeAuth 944522f4vjxfSCgDjACgFjoiq3a4h218yHbKRCE9dVuN

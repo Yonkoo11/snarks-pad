@@ -422,8 +422,14 @@
     })()
     // every two seconds: is the footing still good (images loading, a panel opening move the page under it)?
     const foot = setInterval(async () => {
-      if (document.hidden || moving || playing || dragging || menu || stillNow || inEnv) return
+      if (document.hidden || moving || playing || dragging || menu || inEnv) return
       measureOrigin()
+      if (stillNow) { // it never travels, but a list loading under it leaves it over words: place it again, without a hop
+        if (corner || busy()) return
+        const v = viewportOf(cur)
+        if (perch ? !spotAt(perch.el, perch.dx) : blocked(v.left, v.top, document.body)) place()
+        return
+      }
       if (!perch) { // hovering: no edge to keep, but the page may have moved a control under it
         const v = viewportOf(cur)
         if (hovering && blocked(v.left, v.top, document.body) && mode === 'roam' && !busy()) { const n = pick(); if (n) await hopTo(n) }

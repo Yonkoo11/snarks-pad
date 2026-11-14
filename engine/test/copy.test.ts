@@ -105,17 +105,18 @@ describe("fee copy", () => {
     expect(component("FixedPanel.svelte")).toContain("The Meteora pool charges ${pctText(f.graduatedFee.minBps)}, rising to about ${pctText(f.graduatedFee.maxBps)} when trading is volatile. Meteora can pause that pool or change its fee");
     expect(route("Coin.svelte")).toContain("feeLabel(coin, true)");
     expect(route("Coin.svelte")).toContain("feeChip(coin)");
+    // the card (trader-style table since U6, 0c3c4d0) carries the fee once, as the chip: "1-1.2% fee" after graduation, and on the curve the hover title names the graduated range
     expect(component("CoinCard.svelte")).toContain("feeChip(coin)");
-    expect(component("CoinCard.svelte")).toContain("feeLabel(coin, true)");
+    expect(component("CoinCard.svelte")).toContain("After graduation: ${feeLabel({ ...coin, stage: 'graduated' })}");
   });
 
-  test("How it works tells holders what their share follows (O-1: the least they held at random checks), and the nav reaches it", () => {
-    for (const file of ["How.svelte", "Treasury.svelte"]) expect(route(file)).toMatch(/least you held at random checks/);
-    expect(component("Nav.svelte")).toContain("href: '#/how'");
+  test("How it works tells holders what their share follows (owner policy 2026-10-14: what they hold when the payout runs, at unannounced times), and the nav reaches it", () => {
+    for (const file of ["How.svelte", "Treasury.svelte"]) expect(route(file)).toMatch(/what you hold at the moment the payout runs\. Payout times are not announced/);
+    expect(component("Footer.svelte")).toContain("'/how'"); // the header keeps only the brand, theme and wallet; How it works lives in the footer (UI revamp)
   });
 
   test.if(hasContract)("the contract describes the same share rule (O-1)", () => {
-    expect(repo("ai", "api-contract.md")).toMatch(/MINIMUM balance/);
+    expect(repo("ai", "api-contract.md")).toMatch(/balance they hold at claim \(payout\) time/);
   });
 
   test.if(hasContract)("the contract says the same", () => {
@@ -133,16 +134,21 @@ describe("fee split copy (owner policy 2026-10-12: Meteora 20%, holders 10%, tea
 
   test("Launch, How it works, the coin page and the cards say what holders get, and the fee strip shows Meteora 20, holders 60, team 20", () => {
     const launch = route("Launch.svelte");
-    expect(launch).toContain("HOLDER_PCT = 10");
-    // for an engine with no tier menu the page falls back to HOLDER_PCT; since 2026-10-06 the line under the tier picker says only the fee ("remove the per $100 lines too"),
+    // since 2026-10-28 the form has no built-in tier: when GET /tiers fails, Launch is held and the form offers a retry (a coin launched at 1% where its creator meant 4%
+    // while the API restarted). Since 2026-10-06 the line under the tier picker says only the fee ("remove the per $100 lines too"),
     // so the holders' part is said by the preview card's "To holders" row below, never by a per-$100 split under the picker
-    expect(launch).toContain("holderShareBps: HOLDER_PCT * 100");
+    expect(launch).not.toMatch(/HOLDER_PCT|SNARKS_TIER|\$derived\(tiers === null/);
+    expect(launch).toContain("The fee levels could not be loaded, so the coin cannot launch yet.");
+    expect(launch).toContain('onclick={loadTiers}>Try again</button>');
+    expect(launch).toContain("const tierOk = $derived(!!tier && tier.available && (feeTier < CONFIRM_FEE_BPS || understood))");
     expect(repo("web", "src", "lib", "launch.ts")).not.toContain("Per $100 traded");
     // the picked tier's holders' part is printed by the preview card's "To holders" row, from the tier's own holderShareBps (web/src/lib/launch.ts)
-    expect(component("LaunchPreview.svelte")).toContain("{facts.holdersShare}</span> of every fee, in ZEC");
+    expect(component("LaunchPreview.svelte")).toContain("{facts.holdersOfTrade}</span> of every trade, in ZEC ({facts.holdersShare} of the fee)"); // 2026-11-01 policy: the card leads with the share of the trade
     expect(repo("web", "src", "lib", "launch.ts")).toContain("holdersShare: shareText(t.holderShareBps)");
-    expect(route("How.svelte")).toContain("holders still get 0.10% of every trade");
-    expect(route("Coin.svelte")).toMatch(/holders get \{coin\.holderShareBps \/ 100\}%|holders' \{coin\.holderShareBps \/ 100\}% of the trading fee/); // the coin page states the holders' share from holderShareBps
+    // the old sentence "holders still get 0.10% of every trade" was false on the 4%, 6% and 10% levels (live /tiers: 0.2, 0.3, 0.5); How now prints a per-level table from the tiers
+    expect(route("How.svelte")).toContain("Holders get 25% of the fee by default"); // the per-level table moved to the Payouts page (UI revamp); How states the default and links there
+    expect(route("How.svelte")).not.toContain("holders still get 0.10%");
+    expect(route("Coin.svelte")).toMatch(/Pays holders \{String\(Math\.round\(coin\.feeBps \* coin\.holderShareBps \/ 10_000\) \/ 100\)\}% in ZEC/); // the coin page states the holders' share from holderShareBps
     expect(component("CoinCard.svelte")).toMatch(/\{holderPct\}% to holders|pays holders \{holderPct\}% in ZEC/); // the card chip states what holders get, from feeBps x holderShareBps
     // the strip on How it works is drawn from the published policy, one row per owner of the fee
     expect(route("How.svelte")).toContain("sharesFromPolicy(policy)");
@@ -151,9 +157,10 @@ describe("fee split copy (owner policy 2026-10-12: Meteora 20%, holders 10%, tea
   });
 
   test("the strip draws Meteora 20, holders 10, team 70 for the policy the engine publishes (engine/src/ledger.ts)", () => {
-    const s = sharesFromPolicy({ meteoraShareOfFeeBps: 10_000 - config.solana.dbc.holderShareBps, holdersShareOfClaimedBps: 1_250, teamShareOfClaimedBps: 8_750 });
-    expect([s.meteoraBps, s.holdersBps, s.teamBps, s.creatorBps]).toEqual([2000, 1000, 7000, 0]);
-    expect(per100(s.feeBps, s.holdersBps)).toBe("$0.10");
+    const s = sharesFromPolicy({ meteoraShareOfFeeBps: 10_000 - config.solana.dbc.holderShareBps, holdersShareOfClaimedBps: 1_250, teamShareOfClaimedBps: 8_750, holdersShareOfFeeBps: 2_500 });
+    // policy 2026-11-01 (commit 9ed57a6): Meteora 20, creator 20 (1% tier), holders 25 of the WHOLE fee, team the rest (35)
+    expect([s.meteoraBps, s.holdersBps, s.teamBps, s.creatorBps]).toEqual([2000, 2500, 3500, 2000]);
+    expect(per100(s.feeBps, s.holdersBps)).toBe("$0.25");
   });
 
   test("the engine's published numbers are the ones the pages say", () => {
@@ -216,7 +223,7 @@ describe("the Launch form's picture and links (contract v2.7)", () => {
     for (const row of [
       "<dd>Solana ZEC</dd>",
       '<span class="mono">{facts.fee}</span>, fixed at launch',
-      '<span class="mono">{facts.holdersShare}</span> of every fee, in ZEC',
+      '<span class="mono">{facts.holdersOfTrade}</span> of every trade, in ZEC ({facts.holdersShare} of the fee)',
       '<span class="mono">{facts.creatorShare}</span> of every fee, claimed from your wallet',
       '<span class="mono">{win.parts.cliff}</span> at launch, <span class="mono">{win.parts.end}</span> from second&nbsp;<span class="mono">{win.parts.fromSecond}</span>',
       'When the curve holds <span class="mono">{graduation}</span>',
@@ -394,7 +401,7 @@ describe("the Creator wallet on the Launch form (contract v2.8)", () => {
     const form = route("Launch.svelte");
     expect(form).toContain("...(handover && walletTick ? { creatorWallet: handover } : {})");
     expect(form).toContain("const handover = $derived(creatorCheck.kind === 'ok' && !noShare ? creatorCheck.address : null)");
-    expect(form).toContain("const noShare = $derived(tiers === null || (!!tier && tier.creatorShareBps === 0))");
+    expect(form).toContain("const noShare = $derived(!tier || effectivePct === 0)");
     expect(form).toContain("const creatorOk = $derived(noShare || (creatorCheck.kind !== 'bad' && (handover === null || walletTick)))");
     expect(form).toContain("!creatorOk ||");
     expect(form).toContain("$effect(() => { void walletIn; walletTick = false })"); // the tick belongs to the address it was given for
@@ -433,14 +440,14 @@ describe("the fee line under the tier picker: one line per tier, the facts that 
     }
   });
 
-  test("the form prints that line, once, for a tier of the menu and for an engine with no menu (the 1% line), and nothing keys on the fee but the 10% tick", () => {
+  test("the form prints that line, once, for the picked tier of the menu only (no built-in tier since 2026-10-28), and nothing keys on the fee but the 10% tick", () => {
     const form = route("Launch.svelte");
     expect(form).toContain('{#if feeLine}<p class="fee-fixed"><span class="mono">{feeLine.fee}</span>{feeLine.rest}</p>{/if}');
-    expect(form).toContain("const feeLine = $derived(tier ? feeLineOfTier(tier) : tiers === null ? feeLineOfTier(SNARKS_TIER) : null)");
+    expect(form).toContain("const feeLine = $derived(tier ? feeLineOfTier(tier) : null)");
     expect(form.match(/class="fee-fixed"/g)).toHaveLength(1);
     const snarks = feeLineOfTier({ feeBps: 100, creatorShareBps: 0, holderShareBps: 1000, teamShareBps: 7000, meteoraShareBps: 2000 });
     expect(snarks.fee + snarks.rest).toBe(LINE[100]!);
-    expect(form).toContain("const SNARKS_TIER: FeeSplitOfTier = { feeBps: FEE_PCT * 100, creatorShareBps: 0, holderShareBps: HOLDER_PCT * 100, teamShareBps: TEAM_PCT * 100, meteoraShareBps: (100 - HOLDER_PCT - TEAM_PCT) * 100 }");
+    expect(form).not.toContain("SNARKS_TIER");
     expect(form).not.toContain("HIGH_FEE_BPS");
     expect(form).not.toMatch(/class="warn" role="note">A high fee/);
   });
@@ -525,6 +532,6 @@ describe("the fee line under the tier picker: one line per tier, the facts that 
       expect(printed.reduce((sum, text) => sum + Math.round(Number(text.slice(1)) * 1000), 0)).toBe(bps * 10);
     }
     const four = tierShares(400, config.epoch.team.shareBps);
-    expect([four.creatorBps, four.holdersBps, four.teamBps, four.meteoraBps].map((share) => per100(400, share))).toEqual(["$2.40", "$0.10", "$0.70", "$0.80"]);
+    expect([four.creatorBps, four.holdersBps, four.teamBps, four.meteoraBps].map((share) => per100(400, share))).toEqual(["$1.60", "$1.00", "$0.60", "$0.80"]);
   });
 });

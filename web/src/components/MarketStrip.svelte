@@ -3,7 +3,7 @@
   // many buys and sells and how many different wallets made them, what the pool holds. On mainnet every figure is the pool's own
   // on-chain reading; elsewhere it is counted from the trades the pad recorded, and the line says so. A dash is a figure not served.
   import type { Coin, FeedTrade, PadMode } from '../lib/types'
-  import { poolStats, statsFromTrades, chainFromRecorded, WINDOWS, WIN_LABEL, type PoolStats, type Win } from '../lib/pool'
+  import { poolStats, tradingPool, statsFromTrades, chainFromRecorded, WINDOWS, WIN_LABEL, type PoolStats, type Win } from '../lib/pool'
   import { api } from '../lib/api'
   import { poll } from '../lib/poll'
   import { zec } from '../lib/format'
@@ -13,6 +13,7 @@
   // primitives: an effect reading these is not re-run when the page hands over a fresh coin object
   const mint = $derived(coin.mint)
   const poolId = $derived(coin.poolId)
+  const stage = $derived(coin.stage)
   let win = $state<Win>('h24')
   let stats = $state<PoolStats | null>(null)
   let source = $state<'chain' | 'recorded'>('chain')
@@ -22,7 +23,7 @@
 
   async function load() {
     try {
-      if (mode === 'mainnet' && poolId) { stats = await poolStats(poolId); source = 'chain' }
+      if (mode === 'mainnet' && poolId) { stats = await poolStats(await tradingPool(mint, poolId, stage)); source = 'chain' }
       else {
         const r = await api.trades({ mint, limit: 40 }).then((x) => x.trades as FeedTrade[])
         stats = statsFromTrades(chainFromRecorded(r), Date.now()); source = 'recorded'
@@ -30,7 +31,7 @@
       failed = false
     } catch { failed = true }
   }
-  $effect(() => { void [mint, poolId, mode]; stats = null; return poll(load, 30_000) })
+  $effect(() => { void [mint, poolId, stage, mode]; stats = null; return poll(load, 30_000) })
 
   const f = (v: number | null, dp = 2) => (v === null ? '–' : v.toLocaleString('en-US', { maximumFractionDigits: dp }))
   const z = (v: number | null) => (v === null ? '–' : `${v >= 100 ? f(v, 1) : f(v, 3)} ZEC`)

@@ -272,7 +272,7 @@ describe.if(live)("config:create --tier (creator-fee tiers, audit/CONFIG-REVIEW-
     const before = await lamports(sb.keeper.publicKey);
     const r = sb.run("config-create", ["--multisig", multisig.toBase58(), "--tier", "200"], padEnv);
     expect(r.code).toBe(0);
-    for (const needle of [vault.toBase58(), "DRY RUN", "Fee tier 200 bps", "creator_trading_fee_percentage 50", "2c4cYd4reUYVRAB9kUUkrq55VPyy2FNQ3FDL4o12JXmq", "partner locked LP 50%", "creator locked LP 50%", "Per 100 ZEC traded: Meteora 0.400, creator 0.800, holders 0.600, team 0.200", "creatorTradingFeePercentage"]) {
+    for (const needle of [vault.toBase58(), "DRY RUN", "Fee tier 200 bps", "creator_trading_fee_percentage 50", "2c4cYd4reUYVRAB9kUUkrq55VPyy2FNQ3FDL4o12JXmq", "partner locked LP 50%", "creator locked LP 50%", "Per 100 ZEC traded: Meteora 0.400, creator 0.800, holders 0.500, team 0.300", "creatorTradingFeePercentage"]) {
       expect(r.out).toContain(needle);
     }
     expect(r.out).toMatch(/poolFees\.baseFee\.cliffFeeNumerator\s+990000000\n/);

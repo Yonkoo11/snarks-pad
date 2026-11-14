@@ -3,11 +3,11 @@
   // The phone bottom bar (shown at 640px and below, app.css gives the page room for it): Explore, Launch, Shielded,
   // Payouts and Me, each a 44px-plus target, the current page in full ink. Shielded carries the hatched key, the one device.
   const items = [
-    { href: '#/', name: 'home', label: 'Pad' },
-    { href: '#/coins', name: 'coins', label: 'Coins' },
-    { href: '#/launch', name: 'launch', label: 'Launch' },
-    { href: '#/payouts', name: 'treasury', label: 'Payouts' },
-    { href: '#/me', name: 'me', label: 'Me' },
+    { href: '/', name: 'home', label: 'Pad' },
+    { href: '/coins', name: 'coins', label: 'Coins' },
+    { href: '/launch', name: 'launch', label: 'Launch' },
+    { href: '/payouts', name: 'treasury', label: 'Payouts' },
+    { href: '/me', name: 'me', label: 'Me' },
   ] as const
   const current = $derived(router.route.name === 'coin' ? 'coins' : router.route.name)
 </script>

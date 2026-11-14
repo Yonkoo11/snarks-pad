@@ -65,6 +65,13 @@ describe("partitionByAccountPolicy (Solana leg)", () => {
     const has = recipient(1n);
     expect(partitionByAccountPolicy([has], new Set([has.ata.toBase58()]), 30_000n).payable).toEqual([has]);
   });
+
+  test("a closed account the keeper funded once is deferred, and paid when the funded set is empty (PAD_PAY_CLOSED_ACCOUNTS)", () => {
+    const gone = recipient(50_000n);
+    const funded = new Set([gone.ata.toBase58()]);
+    expect(partitionByAccountPolicy([gone], new Set(), 1n, { keeperFunded: funded }).deferred).toEqual([gone]);
+    expect(partitionByAccountPolicy([gone], new Set(), 1n, { keeperFunded: new Set() }).payable).toEqual([gone]);
+  });
 });
 
 describe("planPayouts", () => {
@@ -98,5 +105,22 @@ describe("planPayouts", () => {
     expect(db.getPayouts(id).filter((p) => p.kind === "shielded")).toEqual([]);
     expect(db.getCarry(a, "shielded")).toBe(300_000n);
     expect(db.getCarry(b, "shielded")).toBe(300_000n);
+  });
+});
+
+describe("the per-swap cap is never a silent limit", () => {
+  const epochId = () => `epoch-test-${crypto.randomUUID()}`;
+  const wallet = () => Keypair.generate().publicKey.toBase58();
+  test("a shielded total over the cap pays each wallet its part, carries the rest and raises one swap_cap_hit alert", () => {
+    const id = epochId();
+    const [a, b] = [wallet(), wallet()] as [string, string];
+    const each = 500_000_000n;
+    planPayouts(id, new Map([[a, each], [b, each]]), new Set([a, b]), new Map([[a, "u1a"], [b, "u1b"]]), new Set());
+    const sent = db.getPayouts(id).filter((p) => p.kind === "shielded").map((p) => BigInt(p.amountZats));
+    expect(sent.length).toBe(2);
+    const carried = db.getCarry(a, "shielded") + db.getCarry(b, "shielded");
+    expect(carried).toBeGreaterThan(0n);
+    expect(sent.reduce((x, y) => x + y, 0n) + carried).toBe(each * 2n);
+    expect(db.listOpenAlerts().filter((x) => x.kind === "swap_cap_hit" && x.epochId === id)).toHaveLength(1);
   });
 });

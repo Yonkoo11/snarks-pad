@@ -12,7 +12,7 @@ import * as db from "../db";
 import type { CoinRow, TradeRow } from "../db";
 import { settleWithin } from "../rpcGuard";
 import { readStoredSocials, type Socials } from "../socials";
-import { DEFAULT_TIER_BPS, reviewedTier } from "./reviewed";
+import { DEFAULT_TIER_BPS, legacyCreatorPercentage, reviewedTier } from "./reviewed";
 import { tierShares } from "./tiers";
 import { visibleCoins } from "./visible";
 import { configScheduleOf, launchWindowOf, scheduleFromJson, scheduleToJson, storedWindowOf, type ConfigSchedule, type LaunchWindow } from "./window";
@@ -36,7 +36,7 @@ export interface CoinView {
   feeBps: number;
   // Of the whole trading fee, in bps (10000 = all of it), for THIS coin's tier. Meteora keeps 2000 at every tier; the creator's part
   // (0 on the 1% tier) is claimed by the creator's own wallet; the pad claims the rest (8000 minus the creator's) and splits it
-  // holders/team (owner policy 2026-10-12: 12.5/87.5 of what is claimed). 1% tier: claimed 8000, holders 1000, team 7000, creator 0.
+  // holders/team (owner policy 2026-11-01: holders 25% of the whole fee on every tier, the team the rest of the claim). 1% tier: claimed 8000, holders 2500, team 5500, creator 0.
   claimedShareBps: number;
   holderShareBps: number;
   teamShareBps: number;
@@ -94,6 +94,18 @@ export function coinTier(coin: Pick<CoinRow, "feeBps">): number {
   return reviewedTier(coin.feeBps) ? coin.feeBps : DEFAULT_TIER_BPS;
 }
 
+/**
+ * The creator share (whole percent of what is left after Meteora's 20%) of the config this coin launched on. A config never changes, so this is
+ * fixed for the coin's life: its config row's recorded value, else the older setup's (a 1% coin with no recorded value has creator 0).
+ */
+export function coinCreatorPct(coin: Pick<CoinRow, "feeBps" | "configId">): number {
+  if (!coin.configId) return legacyCreatorPercentage(coinTier(coin)); // launched before configs were recorded: the older setup
+  const row = db.getDbcConfig(coin.configId);
+  // A coin that names a setup whose row is missing must not be split as the older one: that would short its holders on the new 1% setup.
+  if (!row) throw new Error(`a coin names config ${coin.configId}, which is not recorded: its fee split is unknown`);
+  return row.creatorFeePercentage ?? legacyCreatorPercentage(coinTier(coin));
+}
+
 /** The Coin fields only a read of the pool on chain gives. */
 type PoolField = "curveProgress" | "priceZec" | "marketCapZec";
 
@@ -109,7 +121,7 @@ export type PublicCoinView = Omit<CoinView, PoolField | "launchWindow"> & Partia
  */
 export function coinBaseView(coin: CoinRow): PublicCoinView {
   const tierBps = coinTier(coin);
-  const shares = tierShares(tierBps, config.epoch.team.shareBps);
+  const shares = tierShares(tierBps, config.epoch.team.shareBps, coinCreatorPct(coin));
   const migrated = !!coin.dammPool;
   const facts = storedWindowOf(coin);
   return {
@@ -228,6 +240,7 @@ export interface CoinDetail extends CoinView {
 /** The coins the board lists (`all`: every launched coin), each as coinViewWithin answers it. Only those are read: never the coins the board hides. */
 export async function listCoinViews(all: boolean): Promise<PublicCoinView[]> {
   const rows = visibleCoins(db.listCoins().filter((c) => c.status === "launched"), all);
-  const views = await Promise.all(rows.map((c) => coinViewWithin(c)));
+  // One coin that cannot be shown (its config row is missing, so its fee split is unknown) is left out and logged; it must not 500 the whole board.
+  const views = await Promise.all(rows.map((c) => coinViewWithin(c).catch((e) => { console.error(`[coins] ${c.mint} left out of the list:`, e instanceof Error ? e.message : e); return null; })));
   return views.filter((v): v is PublicCoinView => v !== null);
 }

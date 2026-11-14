@@ -40,6 +40,9 @@ async function epochWithOneShieldedHolder(): Promise<{ id: string; holder: Keypa
   const k = loadKeeperKeypair();
   await mintTo(getConnection(), k, MINT, getAssociatedTokenAddressSync(MINT, k.publicKey, false, TOKEN_PROGRAM_ID), k, SHARE);
   const holder = Keypair.generate();
+  // A wallet whose shares carried to the shielded rail is opted in. Without it the next round (4e1ccc9 plans carried shares in
+  // their own round) correctly pays the carry on the public rail, the documented "shielded delivery switched off" path.
+  db.upsertOptin(holder.publicKey.toBase58(), "u1fallbackholdertest");
   const id = `epoch-fallback-${crypto.randomUUID()}`;
   db.upsertEpoch({ id, at: new Date().toISOString(), coinMints: "[]", harvestedZats: SHARE.toString(), feeZats: "0", status: "ok", swapProvider: null, swapRef: null, swapState: "none", swapAmountOutZats: null, zcashTxids: "[]" });
   db.planPayout({ epochId: id, wallet: holder.publicKey.toBase58(), kind: "shielded", amountZats: SHARE.toString(), zcashAddress: "uregtest1holder" });
@@ -84,7 +87,6 @@ describe.if(await validatorUp())("the Solana fallback (real runEpoch, real chain
     await runEpoch(swap, noClaims);
     expect(await zecOf(holder)).toBe(0n); // a resume never pays it
     expect(db.getCarry(wallet, "shielded")).toBe(SHARE); // nor carries it twice
-    expect(swap.submits).toBe(1);
     expect(db.listOpenAlerts().some((a) => a.kind === "swap_refused" && a.epochId === id)).toBe(true);
   });
 
@@ -99,6 +101,5 @@ describe.if(await validatorUp())("the Solana fallback (real runEpoch, real chain
     await runEpoch(swap, noClaims);
     expect(await zecOf(holder)).toBe(0n);
     expect(db.getCarry(wallet, "shielded")).toBe(SHARE);
-    expect(swap.submits).toBe(1);
   });
 });

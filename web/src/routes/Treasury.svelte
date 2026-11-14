@@ -10,8 +10,8 @@
   import { poll } from '../lib/poll'
   import { setHashQuery } from '../lib/query'
   import FeeSplit from '../components/FeeSplit.svelte'
-  import NextPayout from '../components/NextPayout.svelte'
   import Addr from '../components/Addr.svelte'
+  import NextPayout from '../components/NextPayout.svelte'
   import Postmark from '../components/Postmark.svelte'
   import Pager from '../components/Pager.svelte'
   import CountUp from '../components/CountUp.svelte'
@@ -59,9 +59,9 @@
   const paidShieldedTime = $derived(epochs ? epochs.reduce((a, e) => a + BigInt(e.shielded.totalZats), 0n) : null)
   const nPayments = $derived(epochs ? epochs.reduce((a, e) => a + e.solanaPayouts.count + e.shielded.count, 0) : null)
   const nBatches = $derived(epochs ? epochs.filter((e) => e.shielded.count > 0).length : null)
-  // Real pages, newest first, the page number in the address (#/treasury?page=2), so a reader can point at one.
+  // Real pages, newest first, the page number in the address (/treasury?page=2), so a reader can point at one.
   const PAGE = 8
-  let page = $state(Math.max(1, Number(new URLSearchParams(location.hash.split('?')[1] || '').get('page')) || 1))
+  let page = $state(Math.max(1, Number(new URLSearchParams(location.search).get('page')) || 1))
   const pages = $derived(epochs ? Math.max(1, Math.ceil(epochs.length / PAGE)) : 1)
   const shownEpochs = $derived(!epochs ? [] : epochs.slice((page - 1) * PAGE, page * PAGE))
   function goPage(p: number) {
@@ -114,7 +114,7 @@
       <div class="sheet">
         {#if t}
           <p class="when">{#if t.lastEpochAt}Last payout {ago(t.lastEpochAt, now)}.{/if}{#if latestSolanaOnly} Round #{numberOf(latestSolanaOnly.id)} paid <span class="mono">{zec(latestSolanaOnly.solanaPayouts.totalZats)} ZEC</span> as Solana ZEC to {latestSolanaOnly.solanaPayouts.count} wallets in {latestSolanaOnly.solanaPayouts.sigs.length} {latestSolanaOnly.solanaPayouts.sigs.length === 1 ? 'transaction' : 'transactions'}. Shares under the payout floor carry to the next round. It is listed below.{/if} {#if t.lastRunFoundNothing && t.lastRunAt}Last round ran {ago(t.lastRunAt, now)} and found nothing to claim yet.{/if} <NextPayout at={t.nextEpochAt} {now} everyMs={t.cadence?.roundEveryMs ?? null} />.</p>
-          <p class="muted small">Rounds run every {every(t.cadence.roundEveryMs)} and pay Solana ZEC. The shielded share goes out about every {every(t.cadence.shieldedEveryMs)} in one batch.</p>
+          <p class="muted small">Rounds run about once a day, at times that are not announced, and pay Solana ZEC. The shielded share goes out about every {every(t.cadence.shieldedEveryMs)} in one batch.</p>
         {:else}
           <div class="skel" style="height: 48px" aria-busy="true" role="status" aria-label="Loading the payouts"></div>
         {/if}
@@ -134,6 +134,7 @@
         {#if !epochs}
           <div class="skel" style="height: 176px" aria-busy="true" role="status" aria-label="Loading the latest payout"></div>
         {:else if latestShielded}
+          {#if latestSolanaOnly}<p class="muted small">Newer rounds paid Solana ZEC only (see above). The shielded batch goes out about once a week; this is the latest one.</p>{/if}
           <article class="panel latest onpaper">
         <span class="band hatch" aria-hidden="true"></span>
         <p class="muted">{when(latestShielded.at)} ({ago(latestShielded.at, now)}), round #{numberOf(latestShielded.id)}, {t ? netName[t.zcashNetwork] : ''}.</p>
@@ -158,12 +159,12 @@
   {#if !failed}
   <div class="door door2">
   <section class="policy">
-    <FeeSplit split={t ? sharesFromPolicy(t.policy) : undefined} line="Every tier pays holders 25% of the trading fee, so 0.25% to 2.5% of each trade depending on the tier; the creator takes 20% of the fee on the 1% tier and 40% above it. A coin's own split, creator included, is on its page." />
+    <FeeSplit split={t ? sharesFromPolicy(t.policy) : undefined} line="Every tier pays holders 25% of the trading fee by default, so 0.25% to 2.5% of each trade depending on the tier; unless its creator typed a share above 68.75% of the fee, which leaves holders less (nothing at 100%). A coin's own split, creator included, is on its page." />
     <details class="how">
       <summary>How payouts work</summary>
       <div class="how-body">
         <p>Holders are paid their share as Solana ZEC every round, or as native ZEC once a week if they chose shielded delivery.</p>
-        <p>Your share follows the least you held at random checks during the round, so buying just before a payout earns nothing for that round.</p>
+        <p>Your share follows what you hold at the moment the payout runs. Payout times are not announced.</p>
         <p>On the curve a coin's fee is fixed at launch. After it graduates, its pool's fee rises by up to a fifth when trading is volatile: 1% rises to about 1.2%.</p>
         <p>Only coins launched on SNARKS pad are paid.</p>
       </div>
@@ -244,7 +245,7 @@
       </div>
       <Pager {page} {pages} total={epochs.length} per={PAGE} label="Pages of rounds" unit="Rounds" note="newest first" onpage={goPage} />
     {/if}
-    <p class="muted small">{#if checked.length > 0}<strong>You have checked {checked.length} {checked.length === 1 ? 'round' : 'rounds'} in this browser yourself.</strong>{' '}{/if}What you can check here: every transaction above, and each round's holder list file, re-hashed by your own browser against the hash written to Solana. What you cannot see is the operator's server; <a href="#/how">the How page</a> says what you have to trust.</p>
+    <p class="muted small">{#if checked.length > 0}<strong>You have checked {checked.length} {checked.length === 1 ? 'round' : 'rounds'} in this browser yourself.</strong>{' '}{/if}What you can check here: every transaction above, and each round's holder list file, re-hashed by your own browser against the hash written to Solana. What you cannot see is the operator's server; <a href="/how">the How page</a> says what you have to trust.</p>
   </section>
   </div>
   {/if}
@@ -280,6 +281,9 @@
   .meta { font-size: var(--t-14); }
   .fail { display: grid; gap: var(--s-3); justify-items: start; }
   .lead { display: grid; gap: var(--s-3); }
+  .totals { display: grid; gap: var(--s-3); }
+  .tot-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-5); margin: 0; }
+  @media (max-width: 760px) { .tot-grid { grid-template-columns: 1fr 1fr; gap: var(--s-4); } }
   .latest { position: relative; overflow: hidden; display: grid; gap: var(--s-2); padding: var(--s-5); padding-top: calc(var(--s-5) + 6px); }
   .latest .band { position: absolute; inset: 0 0 auto 0; height: 6px; }
   .txid { display: flex; gap: var(--s-2); align-items: baseline; flex-wrap: wrap; }

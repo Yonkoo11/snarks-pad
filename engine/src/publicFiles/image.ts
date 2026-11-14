@@ -2,8 +2,8 @@
 // nothing else: not the name, not the media type the client claims. Four kinds pass (PNG, JPEG, WEBP, GIF); an SVG, an HTML page, a PDF,
 // anything else is refused before any decoder sees it. PNG, JPEG and WEBP are decoded and written again by sharp, so what is stored is
 // bytes this engine produced: no EXIF or other metadata, fitted inside 1000 x 1000, never enlarged, and no byte of a polyglot that rode
-// along after the picture. A GIF keeps its frames, so it is stored as sent, but only after its own blocks are walked end to end (the
-// last byte must be the GIF trailer) and its first frame has decoded.
+// along after the picture. A GIF keeps its frames as sent, but only after its own blocks are walked end to end (the
+// last byte must be the GIF trailer) and its first frame has decoded; its comment, plain-text and application extensions are dropped.
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { DecodeQueueFull, makeDecodeGate } from "./decodeGate";
@@ -20,7 +20,7 @@ export const MAX_INPUT_PIXELS = 25_000_000;
 export const MAX_DECODES = 2;
 export const MAX_WAITING_DECODES = 9;
 export const decodeGate = makeDecodeGate(MAX_DECODES, MAX_WAITING_DECODES);
-/** A GIF is stored as sent, so its size is bounded instead of resized. */
+/** A GIF's frames are kept as sent, so its size is bounded instead of resized. */
 export const MAX_GIF_SIDE = 4096;
 export const MAX_GIF_FRAMES = 500;
 
@@ -94,9 +94,38 @@ export function gifFrameCount(b: Uint8Array): number | null {
   return null;
 }
 
-async function checkGif(input: Uint8Array): Promise<ProcessedImage> {
-  const frames = gifFrameCount(input);
+/**
+ * The GIF without its comment, plain-text and application extensions, which can carry text, XMP or a camera's notes. Kept: the header, screen,
+ * colour tables, graphic-control blocks (frame timing) and frames as sent, and the NETSCAPE2.0 loop count. Only for a GIF gifFrameCount accepted.
+ */
+export function stripGifExtras(b: Uint8Array): Uint8Array {
+  const out: number[] = [];
+  const push = (from: number, to: number) => { for (let i = from; i < to; i++) out.push(b[i]!); };
+  let pos = 13 + (b[10]! & 0x80 ? colourTableBytes(b[10]!) : 0);
+  push(0, pos);
+  while (pos < b.length) {
+    const tag = b[pos]!;
+    if (tag === 0x3b) { out.push(0x3b); break; }
+    if (tag === 0x21) {
+      const next = skipSubBlocks(b, pos + 2)!;
+      const label = b[pos + 1]!;
+      const loop = label === 0xff && b[pos + 2] === 11 && ascii(b, pos + 3, 11) === "NETSCAPE2.0";
+      if (label === 0xf9 || loop) push(pos, next);
+      pos = next;
+    } else {
+      const flags = b[pos + 9]!;
+      const next = skipSubBlocks(b, pos + 10 + (flags & 0x80 ? colourTableBytes(flags) : 0) + 1)!;
+      push(pos, next);
+      pos = next;
+    }
+  }
+  return Uint8Array.from(out);
+}
+
+async function checkGif(sent: Uint8Array): Promise<ProcessedImage> {
+  const frames = gifFrameCount(sent);
   if (frames === null || frames > MAX_GIF_FRAMES) throw new BadImageError("the GIF's blocks are not a picture that ends at its trailer");
+  const input = stripGifExtras(sent);
   // The logical screen (bytes 6-9) is what a viewer allocates; sharp reports the first frame's own size, which can be 2 x 2 on a 65535 x 65535 screen (S4 stress ST-UP-05).
   const screenW = input[6]! | (input[7]! << 8);
   const screenH = input[8]! | (input[9]! << 8);

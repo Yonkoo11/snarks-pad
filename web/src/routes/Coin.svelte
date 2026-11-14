@@ -1,14 +1,18 @@
 <script lang="ts">
+  import { SELL_STATE_TEXT, isFinal, looksLikeTransparentAddress, looksLikeUnifiedAddress, offrampErrorText, type OfframpStatus } from '../lib/offramp'
   import { api, ApiError, onMode, routeAbsent, failedOnChainText } from '../lib/api'
+  import { XMONEY_STATE_TEXT, US_ONLY_TEXT, looksLikeXHandle, normalizeHandle, handlesMatch, usdc, claimLine, xmoneyErrorText, saveXmoney, loadXmoney, clearXmoney, type XmoneyInfo, type XmoneyStatus, type XmoneyClaimQuote, type SavedXmoney } from '../lib/xmoney'
   import { EXPIRED_TEXT } from '../lib/send'
+  import { untrack } from 'svelte'
   import { solscanTokenUrl } from '../lib/explorer'
   import { coinLink, xIntentUrl } from '../lib/share'
-  import type { CoinDetail, CreatorFees, Epoch, FeedTrade, Fixed, PadMode, Pot, Treasury } from '../lib/types'
+  import type { Checks, CoinDetail, CreatorFees, Epoch, FeedTrade, Fixed, PadMode, Pot, Treasury } from '../lib/types'
   import { pricePerMillion, usdOfZats, zec, short, ago, feeLabel, feeChip } from '../lib/format'
   import { sharesOfCoin } from '../lib/fees'
   import { zecUsd } from '../lib/usd.svelte'
   import { wallet, friendly } from '../lib/wallet.svelte'
   import { readHoldings } from '../lib/holdings'
+  import { readSolBalance } from '../lib/holding'
   import { referralLink } from '../lib/referral'
   import { profileHref } from '../lib/profile'
   import { hostOf, LINKS_WARNING } from '../lib/socials'
@@ -26,6 +30,7 @@
   import LiveNumber from '../components/LiveNumber.svelte'
   import WalletButton from '../components/WalletButton.svelte'
   import FeeSplit from '../components/FeeSplit.svelte'
+  import SafetyCard from '../components/SafetyCard.svelte'
   import Addr from '../components/Addr.svelte'
   import BuyBox from '../components/BuyBox.svelte'
   import HoldersTable from '../components/HoldersTable.svelte'
@@ -112,6 +117,14 @@
     catch (e) { if (routeAbsent(e)) fixed = null; else { fixed = null; fixedErr = true } }
   }
   $effect(() => { loadFixed() })
+  let checks = $state<Checks | null | undefined>(undefined)
+  let checksErr = $state(false)
+  async function loadChecks() {
+    checksErr = false; checks = undefined
+    try { checks = await api.checks(mint) }
+    catch (e) { checks = null; checksErr = !routeAbsent(e) }
+  }
+  $effect(() => { loadChecks() })
   // ---- your cut: the connected wallet's share of this pot, estimated from its real balance (read in the
   // browser, like the profile's Holdings tab) against the eligible supply (total minus the pool vaults,
   // which are never paid). The payout itself follows the least held at the round's random checks, so the
@@ -171,10 +184,235 @@
   let claiming = $state(false)
   let claimErr = $state<string | null>(null)
   let claimed = $state<string[]>([])
+  let credited = $state<string[]>([])
+  let needOptin = $state(false)
   // the claim belongs to the wallet the chain records as the pool's creator (v2.8 `creatorWallet`): the launcher after a handover can claim nothing
   const isCreator = $derived(!!coin && !!wallet.address && wallet.address === (coin.creatorWallet ?? coin.creator) && coin.creatorShareBps > 0)
   // where the creator's fee goes, said only when it is not the launcher and there is a creator fee at all
   const payTo = $derived(coin && coin.creatorWallet && coin.creatorWallet !== coin.creator && coin.creatorShareBps > 0 ? coin.creatorWallet : null)
+  // A claim that landed on chain but whose credit was not registered (page closed, pad busy) is remembered here and finished later, so the money is never stranded.
+  // A coin launched with "Use my Noir wallet as creator": the creator key is rebuilt from Noir and the passphrase, only on this page, only in this tab.
+  let noirHere = $state(false)
+  let noirPass = $state('')
+  $effect(() => { noirHere = !!(window as { noirwallet?: unknown }).noirwallet })
+  // The Noir-built key is held in this tab only for this page: leaving the coin page drops it (connect again to claim).
+  $effect(() => () => { if (wallet.kind === 'noir') void wallet.disconnect() })
+  // The claim is paid in SOL by the creator key itself (network fee, plus about 0.002 SOL for the account that receives the ZEC).
+  const NOIR_MIN_SOL = 5_000_000n
+  let noirSol = $state<bigint | null>(null)
+  $effect(() => {
+    const a = wallet.kind === 'noir' ? wallet.address : null
+    noirSol = null
+    if (a) readSolBalance(a).then((b) => { if (wallet.address === a) noirSol = b })
+  })
+  async function unlockNoir() {
+    if (!payTo) return
+    if (await wallet.connectNoirCreator(noirPass, payTo)) noirPass = ''
+  }
+  const pendKey = (w: string) => `snarks.pendingCredit.${mint}.${w}`
+  const readPending = (w: string): string[] => { try { return JSON.parse(localStorage.getItem(pendKey(w)) ?? '[]') } catch { return [] } }
+  const writePending = (w: string, sigs: string[]) => { try { localStorage.setItem(pendKey(w), JSON.stringify(sigs)) } catch { /* private window: no memory, no harm */ } }
+  let pendingSigs = $state<string[]>([])
+  async function registerCredit(w: string, sig: string): Promise<{ amountZats: string }> {
+    let c: { amountZats: string } | null = null
+    for (let i = 0; i < 12 && !c; i++) {
+      try { c = await api.creatorCredit(w, sig) }
+      catch (e) { if (!(e instanceof ApiError && e.code === 'tx_not_found') || i === 11) throw e; await new Promise((r) => setTimeout(r, 5000)) }
+    }
+    writePending(w, readPending(w).filter((x) => x !== sig)); pendingSigs = readPending(w)
+    return c!
+  }
+  // Finish saved claims; a refusal that can never succeed (already counted, nothing claimed) drops the save, a temporary one keeps it.
+  async function finishPending() {
+    if (!wallet.address) return
+    const w = wallet.address
+    claiming = true; claimErr = null
+    try {
+      for (const sig of readPending(w)) {
+        try { credited = [...credited, (await registerCredit(w, sig)).amountZats] }
+        catch (e) {
+          if (e instanceof ApiError && ['already_credited', 'no_transfer', 'no_claim', 'foreign_funds', 'tx_failed', 'not_signer'].includes(e.code)) { writePending(w, readPending(w).filter((x) => x !== sig)); pendingSigs = readPending(w) }
+          else throw e
+        }
+      }
+      creatorFees = await api.creatorFees(mint)
+    } catch (e) { claimErr = e instanceof ApiError ? `The pad could not finish counting your claim yet (${e.code}). Try again in a minute.` : friendly(e) }
+    finally { claiming = false }
+  }
+  $effect(() => { pendingSigs = wallet.address ? readPending(wallet.address) : [] })
+  // Claim to shielded: the creator signs one transaction that moves the fee to the pad; the next shielded round pays it to their Zcash address.
+  async function claimShielded() {
+    if (!wallet.address || !creatorFees) return
+    claiming = true; claimErr = null; claimed = []; credited = []; needOptin = false
+    try {
+      for (const kind of (['curve', 'pool'] as const)) {
+        if ((kind === 'curve' ? curveOwed : poolOwed) <= 0n) continue
+        const r = await api.creatorClaimShieldedTx(mint, wallet.address, kind)
+        const landing = await wallet.signAndSend(r.tx)
+        if (landing.status === 'expired') { claimErr = EXPIRED_TEXT; return }
+        if (landing.status === 'failed') { claimErr = failedOnChainText(landing.err, 'claim'); return }
+        claimed = [...claimed, landing.sig]
+        writePending(wallet.address, [...readPending(wallet.address), landing.sig]); pendingSigs = readPending(wallet.address)
+        // the pad reads the finalized transaction, which can trail the wallet by ~15 s: retry while it is not found yet
+        credited = [...credited, (await registerCredit(wallet.address, landing.sig)).amountZats]
+      }
+      creatorFees = await api.creatorFees(mint)
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'not_opted_in') needOptin = true
+      claimErr = e instanceof ApiError
+        ? (e.code === 'not_opted_in' ? 'Add your Zcash address first, then claim.' : e.code === 'not_creator' ? 'This wallet is not the creator of this coin on chain.' : e.code === 'nothing_to_claim' ? 'Nothing to claim right now.' : e.code === 'no_claim' || e.code === 'foreign_funds' ? 'That transaction was not a plain fee claim, so it was not counted.' : `The pad refused this claim (${e.code}).`)
+        : friendly(e)
+    } finally { claiming = false }
+  }
+  // Claim straight to a shielded Zcash address: one signed transaction claims the fee and sends it to the swap service, which pays native ZEC to the u1 address. The pad holds nothing.
+  let directDest = $state('')
+  let directTransparent = $state(false)
+  const directValid = $derived(directTransparent ? looksLikeTransparentAddress(directDest) : looksLikeUnifiedAddress(directDest))
+  let directBusy = $state(false)
+  let directSent = $state<{ deposit: string; zats: string } | null>(null)
+  let directStatus = $state<OfframpStatus | null>(null)
+  async function claimDirect() {
+    if (!wallet.address || !directValid) return
+    directBusy = true; claimErr = null; directSent = null; directStatus = null
+    try {
+      const q = await api.offrampClaimQuote({ mint, wallet: wallet.address, zcashAddress: directDest.trim(), ...(directTransparent ? { transparent: true } : {}) })
+      const landing = await wallet.signAndSend(q.txBase64)
+      if (landing.status === 'expired') { claimErr = EXPIRED_TEXT; return }
+      if (landing.status === 'failed') { claimErr = failedOnChainText(landing.err, 'claim'); return }
+      directSent = { deposit: q.depositAddress, zats: q.claimedZats }
+      creatorFees = await api.creatorFees(mint)
+      for (let i = 0; i < 120 && directSent; i++) {
+        directStatus = await api.offrampStatus(q.depositAddress).catch(() => directStatus)
+        if (directStatus && isFinal(directStatus.state)) break
+        await new Promise((r) => setTimeout(r, 5000))
+      }
+    } catch (e) {
+      claimErr = e instanceof ApiError && e.code === 'bad_amount' ? 'Too little to send to a Zcash address yet. The swap needs at least 0.0015 ZEC of fees.' : e instanceof ApiError && e.code === 'not_creator' ? 'This wallet is not the creator of this coin on chain.' : e instanceof ApiError ? offrampErrorText(e) : friendly(e)
+    } finally { directBusy = false }
+  }
+  // Claim to X Money (dollars): the same one-signature claim feeds a swap to USDC on the creator's own Base address (plus a few cents of ETH for
+  // gas), then the creator signs a Peer cash order on Base from the same key; a buyer pays dollars into their X Money and takes the USDC.
+  // The pad holds no ZEC, no USDC, no ETH and no key. Only for a Noir-built creator key (it carries the Base key); X Money pays US residents only.
+  let xInfo = $state<XmoneyInfo | null>(null)
+  let xHandle = $state('')
+  let xHandle2 = $state('')
+  let xBusy = $state(false)
+  let xErr = $state<string | null>(null)
+  let xQuote = $state<XmoneyClaimQuote | null>(null)
+  let xSaved = $state<SavedXmoney | null>(null)
+  let xStatus = $state<XmoneyStatus | null>(null)
+  let xGas = $state<XmoneyStatus | null>(null)
+  let xExplain = $state<string | null>(null)
+  let xOrderGone = $state(false)
+  const xReady = $derived(isCreator && wallet.kind === 'noir' && !!wallet.baseAddress && !!xInfo)
+  const xHandleOk = $derived(looksLikeXHandle(xHandle) && handlesMatch(xHandle, xHandle2))
+  $effect(() => {
+    if (!isCreator || wallet.kind !== 'noir' || !wallet.baseAddress) { xInfo = null; return }
+    api.xmoneyInfo().then((i) => (xInfo = i), () => (xInfo = null))
+  })
+  // A claim in progress survives a reload: the saved record holds only public ids, and it is read again for the wallet that connects.
+  // Tracks only the wallet: the record it writes is read back untracked, or the effect would retrigger itself on every
+  // save (seen 2026-11-12: "Maximum update depth exceeded" the moment a claim was signed, page frozen).
+  $effect(() => {
+    const w = wallet.kind === 'noir' ? wallet.address : null
+    untrack(() => {
+      const s = w ? loadXmoney(w) : null
+      xSaved = s; xStatus = null; xGas = null; xExplain = null; xOrderGone = false
+      if (s) { xHandle = s.handle; xHandle2 = s.handle; void watchXmoney(s) }
+    })
+  })
+  const xErrText = (e: unknown) => (typeof (e as { code?: unknown } | null)?.code === 'string' ? xmoneyErrorText(e) : friendly(e))
+  // Follow the swap until it is final, then the Peer order while it is listed. Stops when the record is cleared or another wallet connects.
+  async function watchXmoney(s: SavedXmoney) {
+    if (s.depositId) {
+      for (let i = 0; i < 2880 && xSaved?.depositId === s.depositId; i++) {
+        try { const o = await api.xmoneyOrder(s.depositId); xExplain = o.explain }
+        catch (e) { if (e instanceof ApiError && e.code === 'order_not_found') xOrderGone = true }
+        await new Promise((r) => setTimeout(r, 30_000))
+      }
+      return
+    }
+    // Both legs are followed: the USDC and the few cents of ETH that pay for the Base transactions. 360 polls = 30 minutes, longer than a slow
+    // 1Click swap; after that the page shows the last state and the next reload polls again.
+    for (let i = 0; i < 360 && xSaved?.usdcDeposit === s.usdcDeposit && !xSaved.depositId; i++) {
+      const usdcDone = !!xStatus && isFinal(xStatus.state), gasDone = !s.ethDeposit || (!!xGas && isFinal(xGas.state))
+      if (!usdcDone) xStatus = await api.xmoneyStatus(s.usdcDeposit).catch(() => xStatus)
+      if (!gasDone && s.ethDeposit) xGas = await api.xmoneyStatus(s.ethDeposit).catch(() => xGas)
+      if (xStatus && isFinal(xStatus.state) && (!s.ethDeposit || (xGas && isFinal(xGas.state)))) break
+      await new Promise((r) => setTimeout(r, 5000))
+    }
+  }
+  async function quoteXmoney() {
+    if (!wallet.address || !wallet.baseAddress || !xHandleOk) return
+    xBusy = true; xErr = null; xQuote = null
+    try { xQuote = await api.xmoneyClaimQuote({ mint, wallet: wallet.address, baseAddress: wallet.baseAddress, handle: normalizeHandle(xHandle) }) }
+    catch (e) { xErr = xErrText(e) }
+    finally { xBusy = false }
+  }
+  async function claimXmoney() {
+    if (!wallet.address || !wallet.baseAddress || !xQuote) return
+    const q = xQuote, w = wallet.address
+    xBusy = true; xErr = null
+    try {
+      const landing = await wallet.signAndSend(q.txBase64)
+      if (landing.status === 'expired') { xErr = EXPIRED_TEXT; xQuote = null; return }
+      if (landing.status === 'failed') { xErr = failedOnChainText(landing.err, 'claim'); return }
+      const u = q.legs.find((l) => l.leg === 'usdc'), g = q.legs.find((l) => l.leg === 'eth')
+      if (!u) { xErr = 'The quote had no USDC leg, so nothing to follow.'; return }
+      const s: SavedXmoney = { wallet: w, baseAddress: q.baseAddress, handle: q.handle, usdcDeposit: u.depositAddress, ethDeposit: g?.depositAddress ?? null, claimedZats: q.claimedZats, expectedUsdc: u.expectedOut, txHash: null, depositId: null, at: Date.now() }
+      saveXmoney(s); xSaved = s; xQuote = null
+      creatorFees = await api.creatorFees(mint).catch(() => creatorFees)
+      await watchXmoney(s)
+    } catch (e) { xErr = xErrText(e) }
+    finally { xBusy = false }
+  }
+  // The cash order: Peer prepares approve + deposit, the page decodes them (lib/baseSend.ts: approve of exactly this order's USDC to Peer's escrow, then
+  // createDeposit; a withdraw is withdrawDeposit of exactly this order) and the creator's Base key signs; the engine finalizes from the receipt it reads itself.
+  async function placeXmoneyOrder() {
+    if (!xSaved || !xStatus?.deliveredOut) return
+    const s = xSaved
+    xBusy = true; xErr = null
+    try {
+      let txHash = s.txHash
+      if (!txHash) {
+        const p = await api.xmoneyPrepare({ baseAddress: s.baseAddress, handle: s.handle, amountUsdc: xStatus.deliveredOut })
+        // The deposit's hash is saved the moment it is sent (the last of the two transactions), not after Base confirms it: a tab closed in
+        // between can then finish the listing from the saved hash instead of paying for a second deposit.
+        const n = p.txs.length
+        txHash = await wallet.sendBase(p.txs, { kind: 'order', amountUsdc: BigInt(xStatus.deliveredOut) }, (hash, index) => {
+          if (index === n - 1) { xSaved = { ...s, txHash: hash }; saveXmoney(xSaved) }
+        })
+        xSaved = { ...s, txHash }; saveXmoney(xSaved)
+      }
+      let f: Awaited<ReturnType<typeof api.xmoneyFinalize>> | null = null
+      for (let i = 0; i < 24 && !f; i++) {
+        try { f = await api.xmoneyFinalize(txHash) }
+        catch (e) { if (!(e instanceof ApiError && e.code === 'pending') || i === 23) throw e; await new Promise((r) => setTimeout(r, 5000)) }
+      }
+      xSaved = { ...xSaved!, depositId: f!.depositId }; saveXmoney(xSaved); xExplain = f!.explain
+      void watchXmoney(xSaved)
+    } catch (e) { xErr = xErrText(e) }
+    finally { xBusy = false }
+  }
+  async function withdrawXmoneyOrder() {
+    if (!xSaved?.depositId || !wallet.address) return
+    xBusy = true; xErr = null
+    try {
+      const p = await api.xmoneyWithdrawPrepare(xSaved.depositId)
+      await wallet.sendBase(p.txs, { kind: 'withdraw', depositId: xSaved.depositId })
+      clearXmoney(wallet.address); xSaved = null; xStatus = null; xGas = null; xExplain = null
+    } catch (e) { xErr = xErrText(e) }
+    finally { xBusy = false }
+  }
+  function forgetXmoney() { if (wallet.address) clearXmoney(wallet.address); xSaved = null; xStatus = null; xGas = null; xExplain = null; xOrderGone = false }
+  /** One line on the ETH gas leg, shown under the USDC state while the swap runs and when the USDC is ready. */
+  const xGasLine = $derived.by(() => {
+    if (!xSaved?.ethDeposit) return null
+    if (!xGas) return 'Gas leg (a few cents of ETH for the Base fee): waiting for the swap service.'
+    if (xGas.state === 'done') return 'Gas leg: ETH for the Base fee arrived.'
+    if (xGas.state === 'refunded' || xGas.state === 'failed') return 'Gas leg: the ETH swap did not go through; the ZEC for it was refunded to your creator wallet. Send a little ETH on Base to your address before listing.'
+    return 'Gas leg: ETH for the Base fee is still on its way.'
+  })
   $effect(() => {
     if (!isCreator) { creatorFees = null; return }
     const read = () => api.creatorFees(mint).then((r) => (creatorFees = r), () => (creatorFees = null))
@@ -208,7 +446,7 @@
 </script>
 
 {#if err}
-  <section class="wrap pad"><p class="error" role="alert">{err}</p><div class="errrow"><button class="btn" type="button" onclick={load}>Try again</button><a class="btn ghost" href="#/">Back to coins</a></div></section>
+  <section class="wrap pad"><p class="error" role="alert">{err}</p><div class="errrow"><button class="btn" type="button" onclick={load}>Try again</button><a class="btn ghost" href="/">Back to coins</a></div></section>
 {:else if !coin}
   <section class="wrap pad grid"><div class="skel" style="height: 360px"></div><div class="skel" style="height: 360px"></div></section>
 {:else}
@@ -228,7 +466,12 @@
             {#if coin.stage === 'graduated'}<span class="chip">Graduated</span><span class="chip">Liquidity locked</span>{/if}
           </div>
           <div class="byline">
-            <p class="meta muted"><span class="mono">${coin.symbol}</span>, created {ago(coin.createdAt)}, creator <a class="plink mono" href={profileHref(coin.creator)} title={coin.creator}>{short(coin.creator)}</a>, mint <Addr value={coin.mint} label="mint address" href={solscanTokenUrl(coin.mint, mode)} /></p>
+            <dl class="facts">
+              <div><dt>Ticker</dt><dd class="mono">${coin.symbol}</dd></div>
+              <div><dt>Created</dt><dd>{ago(coin.createdAt)}</dd></div>
+              <div><dt>Creator</dt><dd><a class="plink mono" href={profileHref(coin.creator)} title={coin.creator}>{short(coin.creator)}</a></dd></div>
+              <div><dt>Mint</dt><dd><Addr value={coin.mint} label="mint address" href={solscanTokenUrl(coin.mint, mode)} /></dd></div>
+            </dl>
             {#if links.length}
               <ul class="links" aria-label="Links the creator gave">
                 {#each links as l (l.k)}
@@ -256,7 +499,7 @@
         <div><dt class="label">Trading fee<Prov label="trading fee" src="Fixed at launch and readable on chain (the Token info tab links each account)" note="After graduation the pool fee can rise by up to a fifth when trading is volatile." /></dt><dd class="mono">{feeLabel(coin, true)}</dd></div>
       </dl>
 
-      <DecisionStrip {coin} {pot} {now} />
+      <DecisionStrip {coin} {pot} nextAt={treasury?.nextEpochAt ?? null} {now} />
 
       <!-- the one-line answer to "can this rug?": counted off the fixed record, opened in full on the Token info tab -->
       {#if fixedWarns !== null}
@@ -295,6 +538,8 @@
       </section>
 
       <FeeSplit split={sharesOfCoin(coin)} />
+
+      <SafetyCard {checks} err={checksErr} onretry={loadChecks} />
     </div>
 
     <aside class="side-col onpaper">
@@ -305,15 +550,81 @@
       {#if isCreator}
         <div class="creator panel">
           <h2 class="h3">Your creator fees</h2>
+          {#if wallet.kind === 'noir' && noirSol !== null && noirSol < NOIR_MIN_SOL}
+            <p class="error" role="alert">This creator address holds {(Number(noirSol) / 1e9).toFixed(4)} SOL. A claim needs about 0.005 SOL for the network fee and the account that receives the ZEC. Send a little SOL to <span class="mono">{wallet.address}</span> first, then claim.</p>
+          {/if}
           {#if creatorFees}
-            <p class="muted">{zec(curveOwed)} ZEC are waiting on the curve{#if creatorFees.graduated}, and {zec(poolOwed)} ZEC in the graduated pool{/if}. Only your wallet can claim them: you sign, and the pad never holds this money.</p>
-            <button class="btn block" disabled={claiming || (curveOwed <= 0n && poolOwed <= 0n)} onclick={claimCreatorFees}>{claiming ? 'Confirm in your wallet…' : 'Claim creator fees'}</button>
+            <p class="muted">{zec(curveOwed)} ZEC are waiting on the curve{#if creatorFees.graduated}, and {zec(poolOwed)} ZEC in the graduated pool{/if}. Only your wallet can claim them: you sign. The first claim option below never passes through the pad.</p>
+            <div class="direct">
+              <p class="muted small-note"><strong>Claim straight to your Zcash address (best).</strong> One signature; the ZEC arrives at your Zcash address without touching your Solana wallet. Your claim is still visible on Solana.</p>
+              <input class="input mono" placeholder={directTransparent ? 'Your transparent Zcash address (t1…)' : 'Your shielded Zcash address (u1…)'} bind:value={directDest} autocomplete="off" spellcheck="false" aria-label={directTransparent ? 'Transparent Zcash address' : 'Shielded Zcash address'} />
+              {#if directDest !== '' && !directValid}<p class="error">{directTransparent ? 'Paste the whole transparent address, starting with t1 or t3.' : 'Paste the whole shielded address, starting with u1.'}</p>{/if}
+              {#if directTransparent}<p class="error">Transparent is public: anyone can see this address, its balance and every payment into it, and link it to this claim. It does not keep you private.</p>{/if}
+              <button class="btn primary block" disabled={directBusy || claiming || !directValid || (curveOwed <= 0n && poolOwed <= 0n)} onclick={claimDirect}>{directBusy ? 'Working…' : directTransparent ? 'Claim to this public address' : 'Claim straight to this address'}</button>
+              <button class="btn ghost small" type="button" onclick={() => { directTransparent = !directTransparent; directDest = '' }}>{directTransparent ? 'Use a shielded address instead (recommended)' : 'I need a transparent address instead'}</button>
+              {#if directSent}<p class="ok">{directStatus ? SELL_STATE_TEXT[directStatus.state] : 'Claim sent. Waiting for the swap service.'}</p>{/if}
+            </div>
+            {#if xReady}
+              <div class="direct xmoney">
+                <p class="muted small-note"><strong>Or claim to X Money (dollars).</strong> One signature swaps the fee to USDC on your own Base address, then you list it on Peer and a buyer pays dollars into your X Money. The pad never holds the ZEC, the USDC or your key.</p>
+                {#if !xSaved}
+                  <p class="muted small-note">{US_ONLY_TEXT}</p>
+                  <input class="input" placeholder="Your X handle, e.g. @name" bind:value={xHandle} autocomplete="off" spellcheck="false" aria-label="X handle" disabled={xBusy || !!xQuote} />
+                  <input class="input" placeholder="Type it again" bind:value={xHandle2} autocomplete="off" spellcheck="false" aria-label="X handle, again" disabled={xBusy || !!xQuote} />
+                  {#if xHandle !== '' && !looksLikeXHandle(xHandle)}<p class="error">An X handle is 1 to 15 letters, digits or underscores.</p>{/if}
+                  {#if xHandle2 !== '' && looksLikeXHandle(xHandle) && !handlesMatch(xHandle, xHandle2)}<p class="error">The two handles differ. A mistyped handle sends the dollars to someone else.</p>{/if}
+                  <p class="muted small-note">Public: this claim on Solana, the swap deposits, your Base address <span class="mono">{short(wallet.baseAddress ?? '', 6, 4)}</span> and its Peer order, and the handle shown to the buyer. Hidden: nothing on this route.</p>
+                  {#if xQuote}
+                    <p class="ok">{claimLine(xQuote)}</p>
+                    <button class="btn primary block" disabled={xBusy || claiming || directBusy} onclick={claimXmoney}>{xBusy ? 'Confirm in Noir…' : 'Sign the claim'}</button>
+                    <button class="btn ghost small" type="button" disabled={xBusy} onclick={() => (xQuote = null)}>Change the handle</button>
+                  {:else}
+                    <button class="btn primary block" disabled={xBusy || claiming || directBusy || !xHandleOk || (curveOwed <= 0n && poolOwed <= 0n)} onclick={quoteXmoney}>{xBusy ? 'Getting a quote…' : 'Claim to X Money'}</button>
+                  {/if}
+                {:else if !xSaved.depositId}
+                  <p class="ok">{xStatus ? XMONEY_STATE_TEXT[xStatus.state] : 'Claim sent. Waiting for the swap service.'} Paying @{xSaved.handle}.</p>
+                  {#if xGasLine}<p class="muted small-note">{xGasLine}</p>{/if}
+                  {#if xStatus?.state === 'done' && xStatus.deliveredOut}
+                    <p class="muted small-note">{usdc(xStatus.deliveredOut)} USDC is on your Base address <span class="mono">{xSaved.baseAddress}</span>. Listing it on Peer takes two Base transactions signed by the same key; the network fee is a few cents of ETH from the gas leg.</p>
+                    <button class="btn primary block" disabled={xBusy} onclick={placeXmoneyOrder}>{xBusy ? 'Working…' : xSaved.txHash ? 'Finish listing the order' : 'List the cash order on Peer'}</button>
+                  {/if}
+                  {#if xStatus && (xStatus.state === 'refunded' || xStatus.state === 'failed')}
+                    <button class="btn ghost small" type="button" onclick={forgetXmoney}>Dismiss</button>
+                  {:else if xStatus?.state === 'done'}
+                    <button class="btn ghost small" type="button" onclick={forgetXmoney}>Keep the USDC on Base, forget this</button>
+                  {/if}
+                {:else}
+                  <p class="ok">{xExplain ?? 'Order listed on Peer. Waiting for a buyer to pay your X handle.'}</p>
+                  {#if xOrderGone}<p class="error">Peer does not know this order yet. It may still be indexing.</p>{/if}
+                  <p class="muted small-note">The buyer pays dollars to @{xSaved.handle} and takes the USDC from the Peer escrow. Until then you can take the USDC back to your Base address.</p>
+                  <button class="btn ghost small" type="button" disabled={xBusy} onclick={withdrawXmoneyOrder}>{xBusy ? 'Working…' : 'Take the USDC back'}</button>
+                  <button class="btn ghost small" type="button" disabled={xBusy} onclick={forgetXmoney}>Done, forget this order</button>
+                {/if}
+                {#if xErr}<p class="error" role="alert">{xErr}</p>{/if}
+              </div>
+            {/if}
+                        <button class="btn block" disabled={claiming || (curveOwed <= 0n && poolOwed <= 0n)} onclick={claimCreatorFees}>{claiming ? 'Confirm in your wallet…' : 'Claim creator fees'}</button>
+            <button class="btn block" disabled={claiming || (curveOwed <= 0n && poolOwed <= 0n)} onclick={claimShielded}>{claiming ? 'Confirm in your wallet…' : 'Or: queue it for the next group payout'}</button>
+            <p class="muted small-note">This hands your fee to the pad, which holds it until a group payout: the next shielded round pays it to the Zcash address you saved on the <a href="/shielded">Shielded page</a>. Small amounts wait and add up (round minimum 0.01 ZEC).</p>
+            {#if needOptin}<p><a class="btn" href="/shielded">Add my Zcash address</a></p>{/if}
+            {#if pendingSigs.length}<p class="error">Your claim went through but is not counted yet. <button class="btn ghost" type="button" disabled={claiming} onclick={finishPending}>Finish claim</button></p>{/if}
+            {#each credited as z (z)}<p class="ok">{zec(BigInt(z))} ZEC queued for your next shielded payout.</p>{/each}
             {#if !claiming && curveOwed <= 0n && poolOwed <= 0n}<p class="muted small-note">Nothing to claim yet; fees appear here as your coin trades.</p>{/if}
             {#each claimed as sig (sig)}<p class="ok">Claim sent. Signature <span class="mono">{short(sig, 6, 6)}</span></p>{/each}
           {:else}
             <p class="muted">Reading your fees from the chain…</p>
           {/if}
           {#if claimErr}<p class="error">{claimErr}</p>{/if}
+        </div>
+      {/if}
+
+      {#if payTo && !isCreator && noirHere}
+        <div class="creator panel">
+          <h2 class="h3">Launched with your Noir wallet?</h2>
+          <p class="muted">Unlock the creator key to claim the fees: Noir signs a short text and the passphrase you chose at launch finishes the key. It stays in this tab only. Wrong passphrase, wrong key: nothing connects.</p>
+          <input class="input" type="password" autocomplete="off" bind:value={noirPass} placeholder="Your creator passphrase" aria-label="Creator passphrase" />
+          <button class="btn" type="button" disabled={wallet.busy || noirPass === ''} onclick={unlockNoir}>{wallet.busy ? 'Waiting for Noir…' : 'Unlock with Noir'}</button>
+          {#if wallet.error}<p class="error" role="alert">{wallet.error}</p>{/if}
         </div>
       {/if}
 
@@ -334,7 +645,7 @@
         <a class="btn ghost" href={xIntentUrl(coin.symbol, coinLink(coin.mint, wallet.address))} target="_blank" rel="noopener noreferrer">Post on X</a>
       </div>
 
-      <a class="cta panel" href="#/shielded">
+      <a class="cta panel" href="/shielded">
         <span class="band hatch" aria-hidden="true"></span>
         <span class="h3">Get your rewards <em>shielded.</em></span>
         <span class="muted">Your share of the {String(Math.round(coin.feeBps * coin.holderShareBps / 10_000) / 100)}% of every trade that goes to holders, as native ZEC in your own Zcash wallet. One signature.</span>
@@ -356,7 +667,10 @@
   .big-name { font-size: clamp(30px, 2.6vw, 40px); }
   .title { display: grid; gap: var(--s-2); min-width: 0; }
   .trow { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
-  .meta { font-size: var(--t-14); }
+  .facts { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-6); margin: 0; font-size: var(--t-14); }
+  .facts div { display: grid; gap: 2px; }
+  .facts dt { color: var(--ink-2); font-size: var(--t-12, 12px); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+  .facts dd { margin: 0; color: var(--ink); }
   .desc { font-size: var(--t-16); }
   .stats { display: flex; flex-wrap: wrap; gap: var(--s-4) var(--s-6); margin: 0; }
   .stats dd { margin: var(--s-1) 0 0; font-size: var(--t-20); font-weight: 500; white-space: nowrap; }
@@ -431,7 +745,7 @@
     .stats { grid-template-columns: repeat(2, auto); gap: var(--s-4) var(--s-6); }
     .stats dd { font-size: var(--t-16); }
     .main, .side-col { display: contents; }
-    .head { order: 1; } .trade-slot { order: 2; } .pot-slot { order: 3; } .main > :global(.tc) { order: 3; } .main > :global(.ms) { order: 3; } .stats { order: 4; } .main > :global(.strip) { order: 4; } .fixedline { order: 5; } .tabs-sec { order: 6; } .main > :global(.fs) { order: 7; } .creator, .ref { order: 8; } .cta { order: 9; }
+    .head { order: 1; } .trade-slot { order: 2; } .pot-slot { order: 3; } .main > :global(.tc) { order: 3; } .main > :global(.ms) { order: 3; } .stats { order: 4; } .main > :global(.strip) { order: 4; } .fixedline { order: 5; } .tabs-sec { order: 6; } .main > :global(.fs) { order: 7; } .main > :global(.sc) { order: 7; } .creator, .ref { order: 8; } .cta { order: 9; }
   }
   @media (max-width: 640px) {
     /* the buy box sits inside the first screen: a tighter top, the description on two lines (the full text sits under the box in the tabs' pages anyway) */

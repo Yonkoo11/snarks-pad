@@ -38,25 +38,23 @@
 </script>
 
 {#if view === 'list'}
-  <a class="lrow" role="row" href="#/coin/{coin.mint}">
+  <a class="lrow" role="row" href="/coin/{coin.mint}">
     <span role="cell" class="c-coin">
-      <CoinImage src={coin.imageUrl} symbol={coin.symbol} size={36} />
-      <span class="c-name"><strong>{coin.name}</strong>{#if first}<span class="chip">Coin #1</span>{/if}<span class="mono sym">${coin.symbol}</span></span>
+      <CoinImage src={coin.imageUrl} symbol={coin.symbol} size={24} />
+      <span class="c-name"><strong>{coin.name}</strong><span class="mono sym">${coin.symbol}</span></span>
     </span>
-    <span role="cell" class="num"><span class="mono v">{mcap}</span>{#if usd}<span class="mono usd">{usd}</span>{/if}</span>
+    <span role="cell" class="num mono v chg" class:up={change?.startsWith('+')} class:dn={change?.startsWith('−')} title="Price change over 24 hours">{change ?? '–'}</span>
+    <span role="cell" class="num mono v" title={usd ?? undefined}>{mcap}</span>
     <span role="cell" class="num hide-md mono v">{vol ?? '–'}</span>
-    <span role="cell" class="num hide-md mono v" class:muted={noTrade} title="Price change over 24 hours">{change ?? '–'}</span>
-    <span role="cell" class="num hide-md mono v">{holders ?? '–'}</span>
-    <span role="cell" class="bond">
+    <span role="cell" class="bond hide-md">
       {#if graduated}<span class="chip">Graduated</span>
       {:else if coin.curveProgress === undefined}<span class="mono pc">–</span>
       {:else}<span class="bar"><CurveBar progress={coin.curveProgress} stage={coin.stage} compact /></span><span class="mono pc">{pct(coin.curveProgress)}</span>{/if}
     </span>
-    <span role="cell" class="num hide-md"><span class="mono v">{feeLabel(coin, true)}</span><span class="mono where">{graduated ? 'in pool' : 'on curve'}</span></span>
-    <span role="cell" class="num hide-md age">{ago(coin.createdAt, now)}</span>
+    <span role="cell" class="num hide-md mono age">{ago(coin.createdAt, now)}</span>
   </a>
 {:else}
-  <a class="card panel" data-coin-mint={preview ? undefined : coin.mint} class:preview class:gallery href={preview ? undefined : `#/coin/${coin.mint}`} aria-label={preview ? 'Preview of your coin\'s card' : undefined}>
+  <a class="card panel" data-coin-mint={preview ? undefined : coin.mint} class:preview class:gallery href={preview ? undefined : `/coin/${coin.mint}`} aria-label={preview ? 'Preview of your coin\'s card' : undefined}>
     <!-- the art is a tile beside the name, not a poster over the card: the information is the card.
          On the graduated wall (gallery) the art steps up and the lock line is the point. -->
     <span class="head">
@@ -67,7 +65,7 @@
       <div><dt class="label">Market cap</dt><dd class="mono v">{mcap}</dd>{#if usd}<dd class="mono usd">{usd}</dd>{/if}</div>
       <div><dt class="label">24h volume</dt><dd class="mono v">{vol ?? '–'}</dd></div>
       <div><dt class="label">Holders</dt><dd class="mono v">{holders ?? '–'}</dd></div>
-      <div><dt class="label">24h change</dt><dd class="mono v" class:down={change?.startsWith('−')} class:muted={noTrade}>{change ?? '–'}</dd></div>
+      <div><dt class="label">24h change</dt><dd class="mono v chg" class:up={change?.startsWith('+')} class:dn={change?.startsWith('−')} class:muted={noTrade}>{change ?? '–'}</dd></div>
     </dl>
     {#if gallery && graduated}
       <span class="lockline">Liquidity locked for good{coin.graduatedAt ? ` \u00b7 graduated ${ago(coin.graduatedAt, now)}` : ''}</span>
@@ -109,8 +107,10 @@
   .nums { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin: 0; }
   .nums dd { margin: 0; }
   .v { font-size: var(--t-16); font-weight: 500; }
-  .down { color: var(--ink-2); }
-  .usd, .where { display: block; font-size: var(--t-12); color: var(--ink-2); font-weight: 400; }
+  .chg { color: var(--ink-2); }
+  .chg.up { color: var(--up); }
+  .chg.dn { color: var(--down); }
+  .usd { display: block; font-size: var(--t-12); color: var(--ink-2); font-weight: 400; }
   .bond { display: flex; align-items: center; gap: var(--s-3); min-height: 20px; }
   .bar { flex: 1; min-width: 0; }
   .pc { font-size: var(--t-14); color: var(--ink-2); min-width: 4ch; text-align: right; }
@@ -120,24 +120,28 @@
   .key { display: inline-block; width: 12px; height: 12px; border-radius: var(--r-xs); margin-right: var(--s-1); }
 
   .lrow {
-    display: grid; grid-template-columns: minmax(0, 2.2fr) 1.1fr 1fr .7fr .7fr 1.3fr .6fr .7fr; gap: var(--s-4); align-items: center;
-    padding: var(--s-3); border-bottom: 1px solid var(--line); border-radius: var(--r-sm); text-decoration: none; color: inherit;
-    transition: background-color var(--d-fn) var(--ease), transform var(--d-fn) var(--ease);
+    display: grid; grid-template-columns: minmax(0, 2.4fr) 1fr 1fr 1fr 1.3fr .6fr; gap: var(--s-3); align-items: center;
+    min-height: var(--row); padding: 0 var(--s-2); border-bottom: 1px solid var(--line); text-decoration: none; color: inherit;
+    transition: background-color var(--d-fn) var(--ease);
   }
-  .lrow:active { transform: translateX(0); background: var(--paper-3); transition-duration: var(--d-press); }
-  .c-coin { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
-  .c-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; }
+  .lrow .v, .lrow .pc, .lrow .age { font-size: var(--t-12); }
+  .lrow:active { background: var(--paper-3); transition-duration: var(--d-press); }
+  .c-coin { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+  .c-name { display: flex; align-items: center; gap: var(--s-2); min-width: 0; font-size: var(--t-14); }
   .c-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* on a phone a name wraps to two lines instead of being cut (the rule every coin list follows) */
   @media (max-width: 640px) {
     .c-name strong, .name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   }
-  .sym { font-size: var(--t-14); color: var(--ink-2); }
+  .sym { font-size: var(--t-14); color: var(--ink-2); flex: none; }
   .num { text-align: right; }
-  .age { font-size: var(--t-14); color: var(--ink-2); }
+  .age { color: var(--ink-2); }
   @media (max-width: 800px) {
-    .lrow { grid-template-columns: minmax(0, 2fr) 1fr 1.2fr; }
+    .lrow { grid-template-columns: minmax(0, 2.4fr) 1fr 1.2fr; }
     .hide-md { display: none; }
+    /* the ticker drops under the name so a phone column shows the whole name instead of "SNAR…" */
+    .c-name { flex-direction: column; align-items: flex-start; gap: 0; }
+    .c-name strong { max-width: 100%; }
   }
   @media (max-width: 640px) {
     /* the same card, a touch tighter; the head row already reads as a list row on a phone */

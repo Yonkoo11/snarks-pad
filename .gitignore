@@ -1,4 +1,4 @@
-# Local notes
+# Internal notes, plans, review files
 ai/
 
 # Secrets and local environment
@@ -37,9 +37,11 @@ design/measure/rendered-*.html
 
 .DS_Store
 
-# Local
+# drafts for the owner to send; never published
+company/outreach/
 
 # internal business docs (thesis, research, sources); kept local, never published
+company/
 research/
 
 # off-server backup copies pulled to the owner Mac (encrypted, still never committed)
@@ -51,3 +53,57 @@ backups-remote/
 # launch-post teaser runs (video, work tree with packages)
 brag-output*/
 ops/host.conf
+pipeline-log.md
+PULSE.md
+.deploy-state.json
+
+# demo-video media (rendered or recorded; the plan files, spec and shot lists stay tracked)
+video/engine/public/*.mp4
+video/engine/public/*.wav
+video/engine/public/*.png
+video/engine/public/*.json
+video/engine/rec-*
+video/engine/stills/
+video/engine/*.png
+video/engine/*.mp4
+video/engine/*.wav
+video/engine/*.log
+video/engine/rec-profile/
+video/out/
+video/segments/
+video/engine/session-seed.json
+
+# one-off chain-read scripts, kept locally as evidence, never published
+engine/.scratch/
+
+# internal notes and working files, kept locally, never published
+audit/
+brand/
+design/measure/
+ai/
+CLAUDE.md
+design/copy-audit-2026-10-07 review-2026-10-04 review-2026-10-04b review-2026-10-04c review-2026-10-04d review-2026-10-05 review-2026-10-05-board review-2026-10-05-form2 review-2026-10-05-form3 review-2026-10-05-window review-2026-10-06 showcase-coins social test-coin/
+brand/partnership/
+updates-video/video/engine/
+design/copy-audit-2026-10-07/
+design/review-2026-10-04/
+design/review-2026-10-04b/
+design/review-2026-10-04c/
+design/review-2026-10-04d/
+design/review-2026-10-05/
+design/review-2026-10-05-board/
+design/review-2026-10-05-form2/
+design/review-2026-10-05-form3/
+design/review-2026-10-05-window/
+design/review-2026-10-06/
+design/showcase-coins/
+design/social/
+design/test-coin/
+brand/partnership/
+updates-video/video/engine/
+updates-video/video/out/
+video/RECORD-IN-PARTS.md
+video/engine-2026-10-10-000256/
+video/engine/
+video/my-voice/
+video/vo-err.txt

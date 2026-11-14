@@ -1,0 +1,49 @@
+{
+  "cluster": "devnet",
+  "mintA": "DHVEGTKcHBSNcssBxwAPnuxCkx3r4tdz9kVtoDxVnHNV",
+  "cpmmPool": "9UVE8Y2MBV1fA3JoMm2bQqZDMF2uhhsEwNUczFHmSoTf",
+  "txs": {
+    "cpmm_buy_0.02SOL": "5zLvB7whu7GzWJKJjiw2xN2sqRpNTPc8maLsmnDNoqm1BrfgVBSq11HcEP84ibgLTFrHKvbFfWBTZQWy6PvuWCGi",
+    "cpmm_sell_10pct": "5Hebbt4YWo6Pc9NeSVLuyymQYtddVHfU9Z46WWFwmH5q3NtiBtcWbSnbz6ZKWkPGEfT8AqdGQWSYMdGQ5LRJzDWB",
+    "harvestToMint": "4FSKcwhFrhFhaBCaqRWRXBEHdCjbpPU4d2ybweSU7c52ZYQ6eeDWjWGNm1iURPfS9xyFTALR32M5pjWKsB5XXHAh",
+    "withdrawFromMint": "2AjFsg4ibxQQQZXHS22kLKwZygJBFkWpeX4VPNWXDnv44jPxYiGjBKJsJ6jKMezKdQPxHgdU1qEsPaa1A5VohGyN",
+    "withdrawFromAccounts": "31iuBybxGVnMdXdcrNSedHpAhU75PLF7ioQi7cUgPGvaRVzgtMWWU8grqJyXYFK4WhcJVqgnXMpYE4L4d7SBgYbU",
+    "cpmm_sell_harvested_to_quote": "2H555B8XqhJTRDWgFDiUYBc8oHzNkjag852iBGPBsYiy29QCkLxXu9ad46aNsBArnfQYokdBo3kg26whDmRML942"
+  },
+  "mint_after_migration": {
+    "configAuthority": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+    "withdrawAuthority": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+    "bps": 100
+  },
+  "cpmm_buy_0.02SOL": {
+    "tx": "5zLvB7whu7GzWJKJjiw2xN2sqRpNTPc8maLsmnDNoqm1BrfgVBSq11HcEP84ibgLTFrHKvbFfWBTZQWy6PvuWCGi",
+    "input": "So11111111111111111111111111111111111111112",
+    "amount": "20000000"
+  },
+  "cpmm_sell_10pct": {
+    "tx": "5Hebbt4YWo6Pc9NeSVLuyymQYtddVHfU9Z46WWFwmH5q3NtiBtcWbSnbz6ZKWkPGEfT8AqdGQWSYMdGQ5LRJzDWB",
+    "input": "DHVEGTKcHBSNcssBxwAPnuxCkx3r4tdz9kVtoDxVnHNV",
+    "amount": "81882517651923"
+  },
+  "withheld_before": {
+    "ourAta": "8270961378983",
+    "cpmmVault": "2887825176520",
+    "cpmmVaultAddr": "59rVQhSWFk3jWZ6RirvBGED1wR4ddgMoQCEVFM7Sm7Dt"
+  },
+  "harvest": {
+    "harvestToMint": "4FSKcwhFrhFhaBCaqRWRXBEHdCjbpPU4d2ybweSU7c52ZYQ6eeDWjWGNm1iURPfS9xyFTALR32M5pjWKsB5XXHAh",
+    "withheldOnMintAfterHarvest": "2887825176520",
+    "withdrawFromMint": "2AjFsg4ibxQQQZXHS22kLKwZygJBFkWpeX4VPNWXDnv44jPxYiGjBKJsJ6jKMezKdQPxHgdU1qEsPaa1A5VohGyN",
+    "withdrawFromAccounts": "31iuBybxGVnMdXdcrNSedHpAhU75PLF7ioQi7cUgPGvaRVzgtMWWU8grqJyXYFK4WhcJVqgnXMpYE4L4d7SBgYbU",
+    "ataGain": "11158786555503",
+    "withheld_after": {
+      "ourAta": "0",
+      "cpmmVault": "0"
+    }
+  },
+  "cpmm_sell_harvested_to_quote": {
+    "tx": "2H555B8XqhJTRDWgFDiUYBc8oHzNkjag852iBGPBsYiy29QCkLxXu9ad46aNsBArnfQYokdBo3kg26whDmRML942",
+    "input": "DHVEGTKcHBSNcssBxwAPnuxCkx3r4tdz9kVtoDxVnHNV",
+    "amount": "11158786555503"
+  }
+}

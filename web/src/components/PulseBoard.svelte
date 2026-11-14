@@ -42,7 +42,7 @@
       {:else}
         <div class="rows">
           {#each lane.coins as c, i (c.mint)}
-            <a class="prow panel" href="#/coin/{c.mint}" style:--i={i} animate:flip={dataTween()}>
+            <a class="prow panel" href="/coin/{c.mint}" style:--i={i} animate:flip={dataTween()}>
               <CoinImage src={c.imageUrl} symbol={c.symbol} size={32} />
               <span class="pt"><strong class="name">{c.name}</strong><span class="mono sym">${c.symbol}</span>{#if c.mint === busiest}<span class="chip solid">busiest today</span>{/if}</span>
               {#if lane.id === 'fresh'}

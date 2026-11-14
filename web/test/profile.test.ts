@@ -1,5 +1,5 @@
 // The profile page's plain logic (src/lib/profile.ts, routes.ts, walletMark.ts, explorer.ts): which tabs a visitor and the owner see, what makes a page address a wallet, the pad's coins among
-// a wallet's token accounts and what they are worth, the address of #/u/<wallet> and #/me, the picture an address gets, and the Solscan link on each network. No browser needed.
+// a wallet's token accounts and what they are worth, the address of /u/<wallet> and #/me, the picture an address gets, and the Solscan link on each network. No browser needed.
 import { describe, expect, test } from 'bun:test'
 import bs58 from 'bs58'
 import { holdingValueZats, holdingsOf, isProfileTab, isWalletAddress, profileHref, tabFor, visibleTabs } from '../src/lib/profile'
@@ -44,18 +44,18 @@ describe('a wallet address', () => {
 })
 
 describe('the address of a profile', () => {
-  test('#/u/<wallet>, with ?tab= only for a tab other than the first', () => {
-    expect(profileHref(A)).toBe(`#/u/${A}`)
-    expect(profileHref(A, 'holdings')).toBe(`#/u/${A}`)
-    expect(profileHref(A, 'rewards')).toBe(`#/u/${A}?tab=rewards`)
-    expect(profileHref(A, 'launched')).toBe(`#/u/${A}?tab=launched`)
+  test('/u/<wallet>, with ?tab= only for a tab other than the first', () => {
+    expect(profileHref(A)).toBe(`/u/${A}`)
+    expect(profileHref(A, 'holdings')).toBe(`/u/${A}`)
+    expect(profileHref(A, 'rewards')).toBe(`/u/${A}?tab=rewards`)
+    expect(profileHref(A, 'launched')).toBe(`/u/${A}?tab=launched`)
   })
 
   test('the route reads it back: the wallet and the tab', () => {
-    expect(parseRoute(`#/u/${A}`)).toEqual({ name: 'profile', wallet: A, tab: null })
-    expect(parseRoute(`#/u/${A}?tab=rewards`)).toEqual({ name: 'profile', wallet: A, tab: 'rewards' })
-    expect(parseRoute(`#/u/${A}?tab=nonsense`)).toEqual({ name: 'profile', wallet: A, tab: null })
-    expect(parseRoute(`#/u/${A}?all=1&tab=trades`)).toEqual({ name: 'profile', wallet: A, tab: 'trades' })
+    expect(parseRoute(`/u/${A}`)).toEqual({ name: 'profile', wallet: A, tab: null })
+    expect(parseRoute(`/u/${A}?tab=rewards`)).toEqual({ name: 'profile', wallet: A, tab: 'rewards' })
+    expect(parseRoute(`/u/${A}?tab=nonsense`)).toEqual({ name: 'profile', wallet: A, tab: null })
+    expect(parseRoute(`/u/${A}?all=1&tab=trades`)).toEqual({ name: 'profile', wallet: A, tab: 'trades' })
   })
 
   test('#/me is its own route, with the same tab query; the other routes are as they were', () => {
@@ -64,11 +64,11 @@ describe('the address of a profile', () => {
     expect(parseRoute('')).toEqual({ name: 'home' })
     expect(parseRoute('#/')).toEqual({ name: 'home' })
     expect(parseRoute(`#/coin/${A}?ref=${B}`)).toEqual({ name: 'coin', mint: A })
-    for (const page of ['launch', 'shielded', 'treasury', 'how', 'terms', 'privacy', 'risk']) expect(parseRoute(`#/${page}`)).toEqual({ name: page })
+    for (const page of ['launch', 'shielded', 'treasury', 'stats', 'how', 'creators', 'terms', 'privacy', 'risk']) expect(parseRoute(`#/${page}`)).toEqual({ name: page })
   })
 
   test('a path that is not a route is no page: a profile with no wallet or an extra part, #/me/x, an unknown name, a mistyped escape', () => {
-    for (const hash of ['#/u', '#/u/', `#/u/${A}/extra`, '#/me/x', '#/nope', '#/coin', '#/coin/%E0%A4%A', '#/u/%E0%A4%A']) expect(parseRoute(hash)).toEqual({ name: 'missing' })
+    for (const hash of ['#/u', '/u/', `/u/${A}/extra`, '#/me/x', '#/nope', '#/coin', '#/coin/%E0%A4%A', '/u/%E0%A4%A']) expect(parseRoute(hash)).toEqual({ name: 'missing' })
   })
 })
 

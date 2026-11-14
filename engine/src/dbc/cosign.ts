@@ -9,10 +9,12 @@
 // none of them names a key the pad signs with (the coin, the pad's launch signer). The one exception is a Lighthouse assertion, which may name those keys:
 // it only reads the accounts it is given (Phantom asserts the new mint's state before and after a launch; refusing that refused every Phantom launch on
 // 2026-10-12, see addedOk). Built Compute Budget instructions are optional: a wallet that sets its own fee may drop or replace them (owner decision
-// 2026-10-11). No address lookup tables.
+// 2026-10-11). Address lookup tables: only the ones the launch was built with (this instance's launch table, dbc/lut.ts), or none, since a wallet that
+// recompiles from the instructions may drop a table; any other table is refused, because the instructions are compared after decompiling with the
+// built tables and a foreign table could stand for any address.
 // A refusal's detail says which instruction the wallet added or changed (program, account and byte counts only), for the api log. Account writability may differ, because added
 // instructions change how a compiled message marks shared accounts and it gives no instruction any new power.
-import { ComputeBudgetProgram, Keypair, PublicKey, TransactionMessage, VersionedMessage, VersionedTransaction, type TransactionInstruction } from "@solana/web3.js";
+import { type AddressLookupTableAccount, ComputeBudgetProgram, Keypair, PublicKey, TransactionMessage, VersionedMessage, VersionedTransaction, type TransactionInstruction } from "@solana/web3.js";
 import { verifyEd25519 } from "../crypto/ed25519";
 import { launchpadSigner } from "./launchSigner";
 
@@ -32,6 +34,8 @@ interface Held {
   key: Keypair;
   built: VersionedMessage;
   creator: PublicKey;
+  /** The lookup tables the launch was compiled with (none before 2026-11-13). */
+  tables: AddressLookupTableAccount[];
   until: number;
 }
 const held = new Map<string, Held>();
@@ -40,10 +44,10 @@ function forgetExpired(now: number): void {
   for (const [mint, h] of held) if (h.until <= now) held.delete(mint);
 }
 
-/** Keeps the coin's key until the creator's signed transaction comes back (or HOLD_MS passes). */
-export function holdLaunchKey(key: Keypair, built: VersionedMessage, creator: PublicKey, now: number = Date.now()): void {
+/** Keeps the coin's key until the creator's signed transaction comes back (or HOLD_MS passes). `tables`: what `built` was compiled with. */
+export function holdLaunchKey(key: Keypair, built: VersionedMessage, creator: PublicKey, tables: AddressLookupTableAccount[] = [], now: number = Date.now()): void {
   forgetExpired(now);
-  held.set(key.publicKey.toBase58(), { key, built, creator, until: now + HOLD_MS });
+  held.set(key.publicKey.toBase58(), { key, built, creator, tables, until: now + HOLD_MS });
 }
 
 /** Drops a held key (a launch whose row could not be written). */
@@ -123,7 +127,9 @@ function decode(signedBase64: string): VersionedTransaction {
 function check(tx: VersionedTransaction, h: Held): void {
   const msg = tx.message;
   const mint = h.key.publicKey;
-  if (msg.version !== 0 || msg.addressTableLookups.length > 0) throw new CosignError("tx_mismatch", "version or lookup tables");
+  if (msg.version !== 0) throw new CosignError("tx_mismatch", "version");
+  // Only the tables the launch was built with (or none): the decompile below resolves lookups from `h.tables`, so a table it does not know is refused here.
+  if (msg.addressTableLookups.some((l) => !h.tables.some((t) => t.key.equals(l.accountKey)))) throw new CosignError("tx_mismatch", "lookup tables");
   if (msg.recentBlockhash !== h.built.recentBlockhash) throw new CosignError("tx_mismatch", "blockhash");
   // The signers as built: the creator, the coin, and (when this instance has one) the pad's launch signer, in that order and no other.
   const signers = msg.staticAccountKeys.slice(0, msg.header.numRequiredSignatures);
@@ -131,8 +137,8 @@ function check(tx: VersionedTransaction, h: Held): void {
   if (signers.length !== builtSigners.length || !signers.every((k, i) => k.equals(builtSigners[i]!))) throw new CosignError("tx_mismatch", "signers");
   if (!signers[0]!.equals(h.creator) || !signers[1]!.equals(mint)) throw new CosignError("tx_mismatch", "signers");
   if (!verifyEd25519(msg.serialize(), tx.signatures[0]!, h.creator.toBytes())) throw new CosignError("tx_mismatch", "wallet signature");
-  const got = TransactionMessage.decompile(msg).instructions;
-  const built = TransactionMessage.decompile(h.built).instructions;
+  const got = TransactionMessage.decompile(msg, { addressLookupTableAccounts: h.tables }).instructions;
+  const built = TransactionMessage.decompile(h.built, { addressLookupTableAccounts: h.tables }).instructions;
   // Protected keys: every signer this engine adds (the coin, and the pad's launch signer when there is one); never the creator, who signed for themselves.
   const why = instructionsMatch(built, got, builtSigners.slice(1));
   if (why) throw new CosignError("tx_mismatch", `instructions: ${why}`);

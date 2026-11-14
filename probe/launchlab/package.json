@@ -1,0 +1,26 @@
+{
+  "name": "snarks-probe-launchlab",
+  "version": "1.0.0",
+  "scripts": {
+    "devnet": "bun src/probe.ts",
+    "devnet:graduate": "RAISE=100000000 BUY=150000000 bun src/probe.ts",
+    "devnet:status": "bun src/pool-status.ts",
+    "devnet:postgrad": "bun src/post-grad.ts",
+    "localnet": "bash scripts/localnet.sh",
+    "local": "CLUSTER=local bun src/probe.ts",
+    "configs": "bun src/list-configs.ts",
+    "zec-config": "bun src/zec-config-access.ts E2fd24QycuwszEK8WyU8CgtCfp5bUkTMenUthzgShJxA mainnet",
+    "zec-census": "bun src/zec-pools-mainnet.ts"
+  },
+  "license": "UNLICENSED",
+  "description": "F-031: LaunchLab launch with non-SOL quote + Token-2022 transfer fee, harvest, swap to quote",
+  "dependencies": {
+    "@raydium-io/raydium-sdk-v2": "^0.2.73-alpha",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "bn.js": "^5.2.5",
+    "decimal.js": "^10.6.0"
+  },
+  "private": true,
+  "type": "module"
+}

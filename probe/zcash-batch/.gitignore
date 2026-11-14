@@ -1,0 +1,4 @@
+# Throwaway regtest keys, wallets, chain state. Never commit.
+work/
+*.age
+*identity*

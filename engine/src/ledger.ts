@@ -1,5 +1,6 @@
 // Public treasury view (GET /treasury, docs/API.md. Never returns a
 // per-recipient shielded amount, only aggregate treasury vs owed.
+import { HOLDERS_SHARE_OF_FEE_BPS } from "./dbc/tiers";
 import { config } from "./config";
 import * as db from "./db";
 import { faucetStatusForView, type FaucetStatus } from "./faucet";
@@ -34,7 +35,8 @@ export interface TreasuryView {
   // null where the route does not exist (local, mainnet).
   faucet: FaucetStatus | null;
   // The published fee policy and the team's running ledger. Aggregates only.
-  policy: { holdersShareOfClaimedBps: number; teamShareOfClaimedBps: number; meteoraShareOfFeeBps: number };
+  /** holdersShareOfFeeBps is the rule (25% of the whole fee on every tier); the two claimed-part numbers are the 1% tier's / the env ceiling, tiers differ (src/dbc/tiers.ts teamShareOfClaimBps). */
+  policy: { holdersShareOfFeeBps: number; holdersShareOfClaimedBps: number; teamShareOfClaimedBps: number; meteoraShareOfFeeBps: number };
   team: {
     wallet: string | null; // where the team's Solana ZEC is swept to; null = it stays in the keeper
     grossZats: string; // the team's share of everything claimed
@@ -119,6 +121,7 @@ export async function getTreasuryView(): Promise<TreasuryView> {
     epochsNeedingAttention: db.listParkedEpochs().length,
     faucet,
     policy: {
+      holdersShareOfFeeBps: HOLDERS_SHARE_OF_FEE_BPS,
       holdersShareOfClaimedBps: 10_000 - config.epoch.team.shareBps,
       teamShareOfClaimedBps: config.epoch.team.shareBps,
       meteoraShareOfFeeBps: 10_000 - config.solana.dbc.holderShareBps,

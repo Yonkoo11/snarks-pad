@@ -29,7 +29,7 @@ describe.if(await validatorUp())("per-coin isolation of the claim step (live val
       broken: string; mint: string; harvests: { mint: string; soldForZatsQuote: string }[]; unconfirmed: number;
     };
     expect(out.harvests.find((h) => h.mint === out.broken)).toBeUndefined(); // retried next epoch
-    expect(out.harvests.find((h) => h.mint === out.mint)?.soldForZatsQuote).toBe("160000"); // 80% of the 1% fee on a 20,000,000 buy
+    expect(out.harvests.find((h) => h.mint === out.mint)?.soldForZatsQuote).toBe("120000"); // 60% of the 1% fee on a 20,000,000 buy: the partner side since 9ed57a6 gives the creator 20% of the whole fee (was 80%)
     expect(out.unconfirmed).toBe(0); // nothing was signed for the broken coin
     for (const suffix of ["", "-wal", "-shm"]) rmSync(dbFile + suffix, { force: true });
   }, 120_000);

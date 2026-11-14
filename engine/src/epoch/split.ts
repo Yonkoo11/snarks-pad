@@ -1,6 +1,6 @@
 // Business-model split of a claimed fee. Of the 80% partner share the
-// keeper claims, holders get 12.5% (0.10% of volume) and the team 87.5% (0.70% of volume): the owner's published policy
-// since 2026-10-12 (75/25 before that). The team share first pays
+// keeper claims, holders get 25% of the whole fee on every tier and the team the rest (src/dbc/tiers.ts teamShareOfClaimBps;
+// owner policy 2026-11-01, 31.25/68.75 of the claim before that). The team share first pays
 // the cost of delivering opted-in holders' rewards shielded (the 1Click withdraw fee, the swap's slippage and the
 // Zcash network fee), so those holders receive their full share. Pure integer arithmetic, no I/O.
 //
@@ -18,7 +18,7 @@
 //     spent and returns to the team's Solana ZEC.
 const BPS = 10_000n;
 
-export const MAX_TEAM_SHARE_BPS = 8_750; // the published policy is the ceiling: an env typo may lower the team's share, never raise it
+export const MAX_TEAM_SHARE_BPS = 6_875; // the published policy is the ceiling: an env typo may lower the team's share, never raise it
 
 export interface ClaimSplit {
   holders: bigint;
@@ -62,6 +62,44 @@ export function deliveryReserve(i: ReserveInput): bigint {
   const slippage = (i.shieldedTotal * BigInt(i.reserveBps) + BPS - 1n) / BPS; // rounded up
   const estimate = i.withdrawFeeZats + zcashFeeEstimate(i.shieldedCount, i.maxPerTx) + slippage;
   return estimate < i.teamGross ? estimate : i.teamGross;
+}
+
+export interface TeamTrancheInput {
+  teamGross: bigint;
+  /** TEAM_SHIELDED_MAX_ZATS: the most the team sends shielded in one round. 0 = the team is paid on Solana only. */
+  maxZats: bigint;
+  /** What the opted-in holders' shielded rows already add up to, and how many there are. */
+  holdersTotal: bigint;
+  holdersCount: number;
+  /** Largest shielded total one swap may carry with the team row added (engine shieldedSwapCap(holdersCount + 1)). */
+  swapCapZats: bigint;
+  swapMinZats: bigint;
+  withdrawFeeZats: bigint;
+  reserveBps: number;
+  maxPerTx?: number;
+}
+
+/**
+ * How much of the team's share goes shielded this round, as one more row in the holders' swap. Bounded by the ceiling, by the room left
+ * under the swap cap after the holders (holders come first), and by the team's own share: the slice plus the delivery reserve it
+ * needs must fit inside teamGross. 0 when the whole swap would be under the swap minimum, so the team never starts a swap by itself
+ * that the provider would refuse. The rest of the team share stays Solana ZEC and sweeps as before.
+ */
+export function teamShieldedTranche(i: TeamTrancheInput): bigint {
+  if (i.maxZats <= 0n || i.teamGross <= 0n || i.holdersCount <= 0) return 0n; // the team never starts a swap by itself
+  const room = i.swapCapZats - i.holdersTotal;
+  if (room <= 0n) return 0n;
+  const fixed = i.withdrawFeeZats + zcashFeeEstimate(i.holdersCount + 1, i.maxPerTx);
+  const holdersSlippage = (i.holdersTotal * BigInt(i.reserveBps) + BPS - 1n) / BPS;
+  const afford = i.teamGross - fixed - holdersSlippage;
+  if (afford <= 0n) return 0n;
+  // t + ceil(t * reserveBps / BPS) <= afford  <=  t <= afford * BPS / (BPS + reserveBps), minus 1 for the ceiling
+  const byShare = (afford * BPS) / (BPS + BigInt(i.reserveBps)) - 1n;
+  let t = i.maxZats;
+  if (room < t) t = room;
+  if (byShare < t) t = byShare;
+  if (t <= 0n || i.holdersTotal + t < i.swapMinZats) return 0n;
+  return t;
 }
 
 export interface SettleInput {

@@ -48,7 +48,7 @@ export async function tearReceipt(p: SolanaPayout, roundLabel: string, coins: st
   x.fillText(short(p.sig, 14, 14), 56, 382)
   x.font = '400 20px "Atkinson Hyperlegible", sans-serif'
   x.fillStyle = INK2
-  x.fillText('verify every round at snarks.fun/#/payouts', 56, 420)
+  x.fillText('verify every round at snarks.fun//payouts', 56, 420)
 
   const a = document.createElement('a')
   a.href = c.toDataURL('image/png')

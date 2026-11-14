@@ -59,8 +59,8 @@ describe("GET /api/tiers, v2.7 additions", () => {
       "6% on every trade, paid in ZEC, fixed at launch.",
       "10% on every trade, paid in ZEC, fixed at launch.",
     ]);
-    expect(tiers.map((t) => factsOfTier(t).creatorShare)).toEqual([null, "40%", "60%", "66.4%", "72%"]);
-    expect(tiers.map((t) => factsOfTier(t).holdersShare)).toEqual(["10%", "5%", "2.5%", "1.7%", "1%"]);
+    expect(tiers.map((t) => factsOfTier(t).creatorShare)).toEqual(["20%", "40%", "40%", "40%", "40%"]);
+    expect(tiers.map((t) => factsOfTier(t).holdersShare)).toEqual(["25%", "25%", "25%", "25%", "25%"]);
     for (const t of tiers) {
       expect(liquidityText(t.liquidity)).toBe("Locked for good");
       expect(graduationText(t)).toBe("6.67 ZEC");

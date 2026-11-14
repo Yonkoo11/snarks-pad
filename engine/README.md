@@ -90,6 +90,7 @@ to start over. `bun run local:up` is safe to run repeatedly.
 | `DBC_CONFIG_ID` | an already-created DBC config |
 | `FEE_CLAIMER_PUBKEY` | the fee claimer a NEW config is created with / verified against; default is the keeper key (custody Option A). Set to the Squads vault for Option B |
 | `SQUADS_MULTISIG` | the Squads v4 multisig whose vault 0 is the fee claimer of Option-B configs; the keeper must be a member with Initiate+Vote+Execute and the threshold at least 2 |
+| `PAD_CLAIM_BATCH` (off) | `1` = one Squads batch per payout round, one owner approval for every coin's claim (Option B only; pilot flag, see the batch paragraph below) |
 | `KEEPER_KEYPAIR_PATH` | keeper key file (only the keeper-side scripts read it; the HTTP API never does) |
 | `PAD_CLAIM_COMMITMENT` | `confirmed` locally, `finalized` on devnet/mainnet: how final a claim must be before its ZEC counts as owed |
 | `PAD_NEW_ACCOUNT_MIN_ZATS` (30,000) | a Solana-ZEC payout to a wallet with no ZEC account is sent only above this, else carried (rent ~0.0015 SOL on mainnet, 0.0020 locally) |
@@ -184,6 +185,18 @@ holds the lock"). If the holder pid in `locks` is dead and no engine process run
   multisig's rent collector, **which should be the keeper** (set at multisig creation).
   The owner reads who gets paid with `describeProposal` / `listActiveProposals`
   (decoded from the STORED message, not the keeper's intention).
+- **Option B, one approval per round (`PAD_CLAIM_BATCH=1`, pilot flag):** instead of one
+  proposal per claim the keeper opens one Squads v4 *batch* for the round, adds every
+  admitted coin's claim as its own inner transaction (each simulated as the vault first; a
+  failing one is left out and logged), activates it and votes. The owner approves once;
+  the keeper then executes the inner transactions in order, each as its own Solana
+  transaction, so every coin's ZEC is still measured from its own claim. A stuck inner
+  transaction stops the coins behind it, is named in the log, and resumes on the next run;
+  a rejected or cancelled batch keeps the executed coins paid and re-batches the rest.
+  When the round is done the keeper closes the inner accounts and the batch, and their
+  rent returns to it. Rent held during a round is about 0.0045 SOL per inner transaction:
+  nothing at 4 coins, about 0.5 SOL of keeper headroom for 100. The round-by-round
+  decode for the owner is `bun scripts/squads-proposals.ts list`.
 - A coin's claimer follows its own config, so coins on an older config keep their old claimer.
 
 ## Fee split and the team share
@@ -304,9 +317,12 @@ A coin's picture comes from the creator's device. Before v2.7 the form asked for
 ## Holder samples
 
 One snapshot at a predictable moment can be bought just before and sold just
-after. So a holder's weight in an epoch is the **minimum balance** it showed
-across N random samples inside the epoch's window plus one taken at claim time
-(`src/epoch/snapshots.ts`, used by `claimRemainingCoins`):
+after. Owner policy 2026-10-14: a holder's weight in an epoch is its **balance at
+claim (payout) time** (`rewardWeights` in `src/epoch/snapshots.ts`, used by
+`claimRemainingCoins`). The owner runs payouts at unannounced times and the site shows
+no countdown, so the payout is the unpredictable check. Before 2026-10-14 the weight
+was the minimum across N random samples plus the claim-time read. The samples are
+still taken and still gate the claim:
 
 - The keeper plans N (`PAD_SNAPSHOT_COUNT`, default 6) sample times per window: one
   random millisecond inside each of N equal slices of the window, from the OS CSPRNG
@@ -314,14 +330,12 @@ across N random samples inside the epoch's window plus one taken at claim time
   seen by every sample is nearly the whole window. The plan is stored (a restart does
   not redraw) and is never exposed by the API.
 - Each sample stores every launched coin's eligible holders (all rules below applied).
-  A wallet missing from any sample, or excluded now, weighs nothing; the rest are paid
-  pro rata to the least balance they showed.
-- **Why the minimum, not a time-weighted average:** the samples are sparse, so a
-  time-weighted figure needs an assumption about what happened between them, and it
-  pays a partial share for a short stay. The minimum is the least the holder provably
-  held at N instants it could not predict. Cost, stated: a wallet that buys in the
-  middle of a window earns nothing for that window (full from the next), and one that
-  sells part of its stack is paid on what it kept.
+  They do not weigh shares; eligible holders at claim time, minus excluded owners, are
+  paid pro rata to their balance then.
+- **Why the payout balance only:** the owner chose to favour buyers. A wallet that buys
+  mid-window and holds at the payout is paid in full. Cost, stated: the API still
+  publishes the server's own schedule (`nextEpochAt`), so a round run on that schedule
+  rather than by the owner can be bought just before and sold just after.
 - A coin is claimed only if its window holds at least `PAD_SNAPSHOT_MIN_SAMPLES` samples
   (3 on mainnet); the check is made before the claim, so no ZEC is ever claimed
   without a share to explain it. Without the keeper running, a manual `bun run epoch`

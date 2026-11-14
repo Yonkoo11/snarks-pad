@@ -9,13 +9,13 @@
   import Pager from './Pager.svelte'
   // the house list standard: 20 a page, numbered, the page in the address
   const PER = 20
-  let page = $state(Math.max(1, Number(new URLSearchParams(location.hash.split('?')[1] || '').get('tpage')) || 1))
+  let page = $state(Math.max(1, Number(new URLSearchParams(location.search).get('tpage')) || 1))
   const pages = $derived(Math.max(1, Math.ceil(trades.length / PER)))
   const shown = $derived(trades.slice((page - 1) * PER, page * PER))
   function goPage(p: number) {
     page = Math.min(Math.max(1, p), pages)
-    const [base, q] = location.hash.split('?')
-    const params = new URLSearchParams(q || '')
+    const base = location.pathname
+    const params = new URLSearchParams(location.search)
     if (page > 1) params.set('tpage', String(page)); else params.delete('tpage')
     const qs = params.toString()
     history.replaceState(null, '', qs ? `${base}?${qs}` : base)
@@ -33,7 +33,7 @@
       <div class="row">
         <span class="side caps {t.side}">{t.side}</span>
         <span class="mono amt">{zec(t.amountZec)} ZEC</span>
-        <a class="coin" href="#/coin/{t.mint}"><span class="mono">{tokens(t.amountToken)}</span> <span class="mono">${t.symbol}</span></a>
+        <a class="coin" href="/coin/{t.mint}"><span class="mono">{tokens(t.amountToken)}</span> <span class="mono">${t.symbol}</span></a>
         <span class="muted when">{ago(t.at)}</span>
         {#if solanaTxUrl(t.sig, mode)}<a class="tx" href={solanaTxUrl(t.sig, mode)} target="_blank" rel="noopener noreferrer" aria-label="This trade on the Solana explorer" title={t.sig}>↗</a>{:else}<span class="tx" aria-hidden="true"></span>{/if}
       </div>

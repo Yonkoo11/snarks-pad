@@ -1,11 +1,14 @@
 // One client for the engine API docs/API.md v2.9. VITE_API=real talks to the engine;
 // anything else uses the in-browser mock, which implements the same contract.
 import type {
-  Coin, CoinDetail, CreatorFees, Epoch, FeedTrade, Fixed, Holders, LaunchInput, MemoCheck, OptinError, OptinStatus, PadMode, PadPot, Pot, PricePoint, Quote, Rewards, Stats,
+  Checks, Coin, CoinDetail, CreatorFees, Epoch, FeedTrade, Fixed, Holders, LaunchInput, MemoCheck, OptinError, OptinStatus, PadMode, PadPot, Pot, PricePoint, Quote, Rewards, Stats,
   Tier, Treasury, TradeQuote, UploadedImage, WalletProfile,
   IndexCoin,
 } from './types'
 import type { CoinQuery } from './coins'
+import type { OnrampInfo, OnrampQuote, OnrampSolQuote, OnrampSolStatus, OnrampStatus } from './onramp'
+import type { OfframpInfo, OfframpQuote, OfframpStatus } from './offramp'
+import type { XmoneyInfo, XmoneyClaimQuote, XmoneyStatus, XmoneyPrepared, XmoneyFinalized, XmoneyOrderView } from './xmoney'
 
 export const USE_REAL = import.meta.env.VITE_API === 'real'
 const BASE: string = import.meta.env.VITE_API_BASE || 'http://localhost:8787/api'
@@ -24,8 +27,8 @@ export { ApiError, routeAbsent, optinMessage, optoutMessage, shieldedViewMessage
 
 type ModeListener = (m: PadMode) => void
 const listeners = new Set<ModeListener>()
-// Mock only: open the app with ?devnet=1 to see the devnet banner and its faucet button (the mock's ?faucet=dry and ?faucet=race show a faucet without test money).
-let lastMode: PadMode | null = USE_REAL ? null : /[?&]devnet=1/.test(location.href) ? 'devnet' : 'local'
+// Mock only: ?mainnet=1 shows the mainnet buy box (with ?onramp=1, the Buy with ZEC panel); open the app with ?devnet=1 to see the devnet banner and its faucet button (the mock's ?faucet=dry and ?faucet=race show a faucet without test money).
+let lastMode: PadMode | null = USE_REAL ? null : /[?&]devnet=1/.test(location.href) ? 'devnet' : /[?&]mainnet=1/.test(location.href) ? 'mainnet' : 'local'
 export function onMode(fn: ModeListener): () => void {
   listeners.add(fn)
   if (lastMode) fn(lastMode)
@@ -53,6 +56,15 @@ async function http<T>(method: string, path: string, body?: unknown): Promise<T>
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw refusal(res.status, data)
   return data as T
+}
+
+/** The on-ramp status query: the deposit address, plus the wallet and quote time (ms) when known so the engine can read a withheld delivery from Solana. */
+export function onrampStatusQuery(depositAddress: string, recipient?: string, since?: number, asset?: 'zec' | 'sol'): string {
+  const p = new URLSearchParams({ depositAddress })
+  if (recipient) p.set('recipient', recipient)
+  if (since !== undefined && Number.isFinite(since) && since > 0) p.set('since', String(Math.floor(since)))
+  if (asset === 'sol') p.set('asset', 'sol')
+  return p.toString()
 }
 
 /** The error for a non-2xx answer: the engine's own `{ error, field? }` when it sent one. */
@@ -91,9 +103,15 @@ export interface Api {
   creatorFees(mint: string): Promise<CreatorFees>
   // An unsigned claim for the coin's creator to sign and send; the pad signs nothing and holds nothing here. 403 not_creator for any other wallet.
   creatorClaimTx(mint: string, wallet: string, kind?: 'curve' | 'pool'): Promise<{ tx: string; kind: 'curve' | 'pool'; claimableZats: string }>
+  // Claim to shielded: one unsigned transaction that claims the fee and moves it to the pad's ZEC account; after it lands, creatorCredit has the pad read it from the chain so the next shielded round pays the wallet's Zcash address. 400 not_opted_in without an active opt-in.
+  creatorClaimShieldedTx(mint: string, wallet: string, kind?: 'curve' | 'pool'): Promise<{ tx: string; kind: 'curve' | 'pool'; claimableZats: string }>
+  creatorCredit(wallet: string, signature: string): Promise<{ amountZats: string }>
   // v2.7: the coin's picture from the creator's device. Answers where the engine stored it; that address is what launchTx takes as imageUrl.
   upload(file: File): Promise<UploadedImage>
   launchTx(input: LaunchInput): Promise<{ tx: string; mint: string }>
+  // a creator-typed fee share: the pad builds the config transaction (already signed by the throwaway config key), the creator signs and sends it, then registerCustomConfig has the pad check it on chain and record it
+  customConfig(input: { creator: string; feeTier: number; creatorPct: number }): Promise<{ txBase64: string; configId: string }>
+  registerCustomConfig(input: { configId: string; feeTier: number; creatorPct: number }): Promise<{ configId: string; feeTier: number; creatorPct: number }>
   // v2.9.1: the creator's wallet signed the launch; the engine checks it and adds the coin's signature
   launchCosign(mint: string, tx: string): Promise<{ tx: string }>
   confirmLaunch(sig: string, mint: string): Promise<{ ok: boolean }>
@@ -107,6 +125,28 @@ export interface Api {
   // v2.9: the profile page's data about one wallet, from the engine's database alone: the coins it launched or is paid creator fees of, its recorded trades, when it first appeared.
   wallet(wallet: string): Promise<WalletProfile>
   treasury(): Promise<Treasury>
+  // mainnet only (docs/API.md "Buy with ZEC"): anywhere else, and on an engine before this route, the answer is 404 and the page shows no panel.
+  onrampInfo(): Promise<OnrampInfo>
+  onrampQuote(body: { amountZats: string; solanaAddress: string; refundAddress: string }): Promise<OnrampQuote>
+  // the SOL leg: native SOL into a launch key the browser holds (the "Launch from a Zcash wallet" page)
+  onrampSolQuote(body: { amountZats: string; solanaAddress: string; refundAddress: string }): Promise<OnrampSolQuote>
+  // recipient + since (ms): lets the engine read a done swap's amount and transaction from Solana when the private swap service withholds them
+  onrampStatus(depositAddress: string, recipient?: string, since?: number): Promise<OnrampStatus>
+  onrampSolStatus(depositAddress: string, recipient?: string, since?: number): Promise<OnrampSolStatus>
+  offrampInfo(): Promise<OfframpInfo>
+  offrampQuote(body: { amountZats: string; wallet: string; zcashAddress: string; transparent?: boolean }): Promise<OfframpQuote>
+  offrampStatus(depositAddress: string): Promise<OfframpStatus>
+  // creator fees straight to a shielded u1 address: the engine reads the claimable amount from the chain, the creator signs one claim+transfer tx
+  offrampClaimQuote(body: { mint: string; wallet: string; zcashAddress: string }): Promise<OfframpQuote & { kind: 'curve' | 'pool'; claimedZats: string }>
+  // creator fees to X Money (mainnet, when switched on; 404 not_available otherwise): the claim feeds a swap to USDC on the creator's own Base
+  // address, then Peer prepares the cash order the creator signs on Base from their own key; the engine finalizes it from the receipt it reads itself
+  xmoneyInfo(): Promise<XmoneyInfo>
+  xmoneyClaimQuote(body: { mint: string; wallet: string; baseAddress: string; handle: string }): Promise<XmoneyClaimQuote>
+  xmoneyStatus(depositAddress: string): Promise<XmoneyStatus>
+  xmoneyPrepare(body: { baseAddress: string; handle: string; amountUsdc: string }): Promise<XmoneyPrepared>
+  xmoneyFinalize(txHash: string): Promise<XmoneyFinalized>
+  xmoneyOrder(depositId: string): Promise<XmoneyOrderView>
+  xmoneyWithdrawPrepare(depositId: string): Promise<Pick<XmoneyPrepared, 'txs' | 'steps'> & { depositId: string }>
   epochs(): Promise<{ epochs: Epoch[] }>
   // devnet only: the engine answers 404 anywhere else
   faucet(wallet: string): Promise<{ ok: true; sol: number; zecZats: string }>
@@ -116,6 +156,8 @@ export interface Api {
   holders(mint: string, q?: { limit?: number; offset?: number }): Promise<Holders>
   pot(mint: string): Promise<Pot>
   fixed(mint: string): Promise<Fixed>
+  // The six safety checks, read from the chain by the engine. An older engine answers 404 not_found.
+  checks(mint: string): Promise<Checks>
   // the newest recorded trades: the board's (GET /trades) or one coin's (GET /coins/:mint/trades)
   trades(q: { limit?: number; mint?: string }): Promise<{ trades: FeedTrade[] }>
   // the SSE stream's URL (GET /events/trades, `event: trade`, data = one FeedTrade); null where there is no stream (the mock), so the caller polls
@@ -128,7 +170,7 @@ export interface Api {
 }
 
 // The public list shows the server's featured coins; open the site with ?all=1 (before or after the #) to list every launched coin.
-const wantsAll = (): boolean => /[?&]all=1(&|$)/.test(location.search) || /[?&]all=1(&|$)/.test(location.hash)
+const wantsAll = (): boolean => /[?&]all=1(&|$)/.test(location.search)
 function coinsPath(q?: CoinQuery): string {
   const p = new URLSearchParams()
   if (wantsAll() || q?.all) p.set('all', '1')
@@ -159,8 +201,12 @@ const real: Api = {
   tiers: () => http('GET', '/tiers'),
   creatorFees: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/creator-fees`),
   creatorClaimTx: (mint, wallet, kind) => http('POST', `/coins/${encodeURIComponent(mint)}/creator-claim-tx`, { wallet, ...(kind ? { kind } : {}) }),
+  creatorClaimShieldedTx: (mint, wallet, kind) => http('POST', `/coins/${encodeURIComponent(mint)}/creator-claim-shielded-tx`, { wallet, ...(kind ? { kind } : {}) }),
+  creatorCredit: (wallet, signature) => http('POST', '/creator-credit', { wallet, signature }),
   upload: (file) => postUpload(file),
   launchTx: (input) => http('POST', '/coins/launch-tx', input),
+  customConfig: (input) => http('POST', '/coins/custom-config', input),
+  registerCustomConfig: (input) => http('POST', '/coins/custom-config/register', input),
   launchCosign: (mint, tx) => http('POST', '/coins/launch-cosign', { mint, tx }),
   confirmLaunch: (sig, mint) => http('POST', '/coins/confirm', { sig, mint }),
   tradeConfirm: (mint, sig) => http('POST', `/coins/${encodeURIComponent(mint)}/trade-confirm`, { sig }),
@@ -171,12 +217,29 @@ const real: Api = {
   optinStatus: (body) => http('POST', '/optin/status', body),
   wallet: (wallet) => http('GET', `/wallets/${encodeURIComponent(wallet)}`),
   treasury: () => http('GET', '/treasury'),
+  onrampInfo: () => http('GET', '/onramp'),
+  onrampQuote: (body) => http('POST', '/onramp/quote', body),
+  onrampSolQuote: (body) => http('POST', '/onramp/quote', { ...body, asset: 'sol' }),
+  onrampStatus: (depositAddress, recipient, since) => http('GET', `/onramp/status?${onrampStatusQuery(depositAddress, recipient, since)}`),
+  onrampSolStatus: (depositAddress, recipient, since) => http('GET', `/onramp/status?${onrampStatusQuery(depositAddress, recipient, since, 'sol')}`),
+  offrampInfo: () => http('GET', '/offramp'),
+  offrampQuote: (body) => http('POST', '/offramp/quote', body),
+  offrampClaimQuote: (body) => http('POST', '/offramp/claim-quote', body),
+  offrampStatus: (depositAddress) => http('GET', `/offramp/status?depositAddress=${encodeURIComponent(depositAddress)}`),
+  xmoneyInfo: () => http('GET', '/xmoney'),
+  xmoneyClaimQuote: (body) => http('POST', '/xmoney/claim-quote', body),
+  xmoneyStatus: (depositAddress) => http('GET', `/xmoney/status?depositAddress=${encodeURIComponent(depositAddress)}`),
+  xmoneyPrepare: (body) => http('POST', '/xmoney/prepare', body),
+  xmoneyFinalize: (txHash) => http('POST', '/xmoney/finalize', { txHash }),
+  xmoneyOrder: (depositId) => http('GET', `/xmoney/order?depositId=${encodeURIComponent(depositId)}`),
+  xmoneyWithdrawPrepare: (depositId) => http('POST', '/xmoney/withdraw-prepare', { depositId }),
   epochs: () => http('GET', '/epochs'),
   faucet: (wallet) => http('POST', '/faucet', { wallet }),
   quote: (mint, q) => http('GET', `/coins/${encodeURIComponent(mint)}/quote?side=${q.side}&amount=${encodeURIComponent(q.amount)}&slippageBps=${q.slippageBps}`),
   holders: (mint, q) => http('GET', `/coins/${encodeURIComponent(mint)}/holders${pageQuery(q)}`),
   pot: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/pot`),
   fixed: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/fixed`),
+  checks: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/checks`),
   trades: (q) => {
     const limit = q.limit !== undefined ? `?limit=${q.limit}` : ''
     return http('GET', q.mint ? `/coins/${encodeURIComponent(q.mint)}/trades${limit}` : `/trades${limit}`)

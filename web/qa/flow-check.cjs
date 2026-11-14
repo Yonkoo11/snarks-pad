@@ -13,7 +13,7 @@ const body = p => p.evaluate(() => document.body.innerText);
   await p.setViewport({ width: 1280, height: 900 });
   // Every page this walk-through opens is read, as it changes, for the name of another launchpad (owner, 2026-10-07: the site never names one).
   // "Sapling-only addresses" on the Shielded page is Zcash's address type, not the launchpad, so it is not a hit. The check is the last one pushed.
-  const OTHER_PADS = /pump\.fun|EmberCurve|StonkFun|\bSapling\b(?!-only| address)|\bZCAT\b|\bBags\b|BONK\.fun|Jupiter Studio/i;
+  const OTHER_PADS = /pump\.fun|EmberCurve|StonkFun|\bZCAT\b|\bBags\b|BONK\.fun|Jupiter Studio/i;
   const padHits = new Set(); const pagesRead = new Set();
   await p.exposeFunction('__qaRead', (href, hits) => { pagesRead.add(href); for (const h of hits) padHits.add(h + ' on ' + href) });
   await p.evaluateOnNewDocument((src) => {
@@ -314,13 +314,15 @@ const body = p => p.evaluate(() => document.body.innerText);
   await p.goto('http://localhost:5199/#/', { waitUntil: 'networkidle0' }); await sleep(500);
   const home = await body(p);
   const cardNames = () => p.evaluate(() => [...document.querySelectorAll('.grid .card .name, .list .lrow strong')].map(e => e.textContent.trim()));
-  const tiles = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('dl.stats > div')].map((d) => [d.querySelector('dt').textContent.trim(), d.querySelector('dd').textContent.trim()])));
-  const t0 = await tiles();
-  R.push(['explore: headline, strip and the stats row on the home page, with no opted-in count (removed in the copy pass)', home.includes('Coins on Meteora that pay holders in ZEC') && home.includes('Closest to graduation') && t0.Coins === '5' && t0.Graduated === '1' && t0['Paid to holders so far'] === '1.4697 ZEC' && t0['Of it shielded'] === '0.0881 ZEC' && !('Opted in' in t0)]);
-  R.push(['explore: the live trades tape sits beside the strip, five 44px rows, each a link to its coin, the creator\'s trade tagged dev', await p.evaluate(() => { const rows = [...document.querySelectorAll('.tape-sec .row')]; return rows.length === 5 && rows.every((r) => /#\/coin\//.test(r.getAttribute('href')) && r.getBoundingClientRect().height >= 44) && !!document.querySelector('.tape-sec .tg') && !document.querySelector('.tape-sec').hidden })]);
+  const gridView = async () => { await clickText(p, '.view button', 'Grid'); await sleep(300) };
+
+  const mline = await p.evaluate(() => document.querySelector('.market-line').innerText.replace(/\s+/g, ' ')); 
+  R.push(['explore: headline and the market line on the home page (coins, graduated, volume, paid, shielded), no strip, no opted-in count', home.includes('Coins on Meteora that pay holders in ZEC') && !home.includes('Closest to graduation') && /^5 coins, 1 graduated\./.test(mline) && mline.includes('Paid to holders so far 1.4697 ZEC') && mline.includes('0.0881 ZEC of it shielded') && !/Opted in/i.test(mline)]);
+  R.push(['explore: the live trades tape sits beside the strip, at least five 28px rows, each a link to its coin, the creator\'s trade tagged dev', await p.evaluate(() => { const rows = [...document.querySelectorAll('.tape-sec .row')]; return rows.length >= 5 && rows.every((r) => /#\/coin\//.test(r.getAttribute('href')) && r.getBoundingClientRect().height >= 28) && !!document.querySelector('.tape-sec .tg') && !document.querySelector('.tape-sec').hidden })]);
+  await gridView();
   R.push(['explore: a card carries holders, the 24h change with its sign, and the ZEC still to go', await p.evaluate(() => { const c = [...document.querySelectorAll('.grid .card')].find((x) => /Release The Snarks/.test(x.textContent)); const dd = [...c.querySelectorAll('.nums dd')].map((d) => d.textContent.trim()); return dd.includes('1,284') && dd.includes('+4.2%') && /2\.53 ZEC to go/.test(c.querySelector('.togo').textContent) })]);
   R.push(['explore: no hero copy left on the home page', !home.includes('Every buy and sell pays a 1% fee') && !home.includes('Hidden from the public')]);
-  R.push(['explore: the strip lists the curve coins nearest graduation, in order, without the graduated one', await p.evaluate(() => { const n = [...document.querySelectorAll('.near .ncard .name')].map(e => e.textContent.trim()); return n[0] === 'Crayon Cat' && n[1] === 'Release The Snarks' && !n.includes('Halo Arc'); })]);
+  R.push(['explore: no near-graduation strip on screen one', await p.evaluate(() => !document.querySelector('.near'))]);
   const grid0 = await cardNames();
   R.push(['explore: the default Featured order pins coin #1 first, then market cap', grid0[0] === 'Release The Snarks' && grid0[1] === 'Halo Arc' && grid0.length === 5 && /coin #1/i.test(home) && await p.evaluate(() => document.querySelector('select.sel').value === 'featured')]);
   await p.select('select.sel', 'mcap'); await sleep(500);
@@ -336,7 +338,7 @@ const body = p => p.evaluate(() => document.body.innerText);
   R.push(['explore: Graduated tab shows only the graduated coin', grad.length === 1 && grad[0] === 'Halo Arc' && (await body(p)).includes('Graduated')]);
   await p.click('.grid .card'); await sleep(900);
   R.push(['coin page of the graduated coin: the header chip says "1-1.2% fee" next to Graduated, and the Trading fee stat is the range', await p.evaluate(() => [...document.querySelectorAll('.trow .chip')].map(c => c.textContent.trim()).join('|')) === '1-1.2% fee|Graduated' && /Trading fee\s+1-1\.2%/i.test(await body(p))]);
-  await p.goto('http://localhost:5199/#/', { waitUntil: 'networkidle0' }); await sleep(500);
+  await p.goto('http://localhost:5199/#/', { waitUntil: 'networkidle0' }); await sleep(500); await gridView();
   await clickText(p, '[role=tab]', 'New'); await sleep(500);
   R.push(['explore: New tab lists the newest coin first', (await cardNames())[0] === 'Zatoshi']);
   await p.select('select.sel', 'volume'); await sleep(500);
@@ -348,11 +350,12 @@ const body = p => p.evaluate(() => document.body.innerText);
   await clickText(p, 'button', 'Show all coins'); await sleep(500);
   R.push(['explore: Show all coins returns to the full All tab', (await cardNames()).length === 5]);
   await clickText(p, '.view button', 'List'); await sleep(300);
-  R.push(['explore: list view has one row per coin with the column headers, holders and 24h change among them', (await p.$$('.list .lrow')).length === 5 && /24h volume/i.test(await body(p)) && /bonded/i.test(await body(p)) && await p.evaluate(() => { const h = [...document.querySelectorAll('.lhead [role=columnheader]')].map((x) => x.textContent.trim()); const r = document.querySelector('.list .lrow'); return h.includes('Holders') && h.includes('24h') && getComputedStyle(document.querySelector('.lhead')).gridTemplateColumns.split(' ').length === getComputedStyle(r).gridTemplateColumns.split(' ').length && /1,284/.test(r.innerText) && /\+4\.2%/.test(r.innerText) })]);
-  const feeCells = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.list .lrow')].map(r => [r.querySelector('strong').textContent.trim(), [...r.querySelectorAll('[role=cell]')][6].innerText.replace(/\s+/g, ' ').trim()])));
-  R.push(['explore: the list view prints the fee column with its qualifier (1% on curve, 1-1.2% in pool)', feeCells['Release The Snarks'] === '1% on curve' && feeCells['Crayon Cat'] === '4% on curve' && feeCells['Zatoshi'] === '10% on curve' && feeCells['Halo Arc'] === '1-1.2% in pool']);
+  R.push(['explore: list view has one row per coin with the column headers (24h change, Market cap, 24h volume, Bonded, Age), the signed change and 36px rows', (await p.$$('.list .lrow')).length === 5 && await p.evaluate(() => { const h = [...document.querySelectorAll('.lhead [role=columnheader]')].map((x) => x.textContent.trim()); const r = document.querySelector('.list .lrow'); return ['Coin', '24h change', 'Market cap', '24h volume', 'Bonded', 'Age'].every((n, k) => h[k] === n) && getComputedStyle(document.querySelector('.lhead')).gridTemplateColumns.split(' ').length === getComputedStyle(r).gridTemplateColumns.split(' ').length && /\+4\.2%/.test(r.innerText) && Math.round(r.getBoundingClientRect().height) === 36 })]);
+  // the Fee column left the list row in the U6 revamp; the fee qualifier is asserted on the grid cards above
+
   await p.setViewport({ width: 390, height: 844 });
   await p.reload({ waitUntil: 'networkidle0' }); await sleep(600); // a reload, not a goto: the same address with the same hash would keep the list view
+  await gridView();
   R.push(['explore at 390px: no sideways scroll, and each of the 5 cards has one fee chip that stays inside it', await p.evaluate(() => { const cards = [...document.querySelectorAll('.grid .card')]; return document.documentElement.scrollWidth <= window.innerWidth && cards.length === 5 && cards.every(c => { const r = c.getBoundingClientRect(); const fee = [...c.querySelectorAll('.badges .chip')].filter(x => /\bfee\b/i.test(x.textContent)); return fee.length === 1 && fee[0].getBoundingClientRect().left >= r.left && fee[0].getBoundingClientRect().right <= r.right; }); })]);
   // phone (field study item 12): the bottom bar carries Explore, Launch, Shielded and Payouts (named Treasury until the copy pass); the header's link row is gone; the coin page's Buy is in the first screen
   R.push(['phone: a bottom bar with the four pages, Explore current, in place of the header links', await p.evaluate(() => { const bar = document.querySelector('nav[aria-label=Pages]'); const items = [...bar.querySelectorAll('a')].map((a) => a.textContent.trim()); return getComputedStyle(bar).display === 'grid' && getComputedStyle(bar).position === 'fixed' && JSON.stringify(items) === JSON.stringify(['Explore', 'Launch', 'Shielded', 'Payouts']) && bar.querySelector('[aria-current=page]').textContent.trim() === 'Explore' && getComputedStyle(document.querySelector('header nav')).display === 'none' })]);
@@ -361,14 +364,14 @@ const body = p => p.evaluate(() => document.body.innerText);
   R.push(['phone: the four coin tabs fit on one row with the short fourth label', await p.evaluate(() => { const bs = [...document.querySelectorAll('.ctabs [role=tab]')]; const tops = new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))); return tops.size === 1 && bs.every((b) => b.getBoundingClientRect().right <= 390) && /Info/.test(bs[3].innerText) })]);
   await p.setViewport({ width: 1280, height: 900 });
   await p.goto('http://localhost:5199/?many=1#/', { waitUntil: 'networkidle0' }); await sleep(500);
-  R.push(['explore: pages appear above 12 coins (35 coins = 3 pages), Next moves on', (await body(p)).includes('Page 1 of 3') && (await cardNames()).length === 12 && (await clickText(p, 'button', 'Next'), await sleep(400), (await body(p)).includes('Page 2 of 3'))]);
+  R.push(['explore: pages appear above 12 coins (35 coins = 2 pages of 20 rows), Next moves on', (await body(p)).includes('Page 1 of 2') && (await cardNames()).length === 20 && (await clickText(p, 'button', 'Next'), await sleep(400), (await body(p)).includes('Page 2 of 2'))]);
   await p.goto('http://localhost:5199/?stats=off#/', { waitUntil: 'networkidle0' }); await sleep(600);
-  const t24 = await tiles();
-  R.push(['explore: without /stats (a v2.4 engine) the stats row is computed from /coins and /epochs, with no opted-in tile', t24.Coins === '5' && t24.Graduated === '1' && t24['24h volume on this pad'] === '4.72 ZEC' && t24['Paid to holders so far'] === '1.4697 ZEC' && t24['Of it shielded'] === '0.0881 ZEC' && !('Opted in' in t24)]);
+  const t24 = await p.evaluate(() => document.querySelector('.market-line').innerText.replace(/\s+/g, ' '));
+  R.push(['explore: without /stats (a v2.4 engine) the market line is computed from /coins and /epochs, with no opted-in count', /^5 coins, 1 graduated\./.test(t24) && t24.includes('24h volume 4.72 ZEC') && t24.includes('Paid to holders so far 1.4697 ZEC') && t24.includes('0.0881 ZEC of it shielded') && !/Opted in/i.test(t24)]);
   await p.goto('http://localhost:5199/?empty=1#/', { waitUntil: 'networkidle0' }); await sleep(500);
   const emptyB = await body(p);
-  const tEmpty = await tiles();
-  R.push(['explore: a fresh pad says "No coins yet. Launch the first." with the button, "None yet" paid and the next payout', emptyB.includes('No coins yet. Launch the first.') && emptyB.includes('Launch a coin') && tEmpty['Paid to holders so far'] === 'None yet' && 'Next payout' in tEmpty && !('Of it shielded' in tEmpty)]);
+  const tEmpty = await p.evaluate(() => document.querySelector('.market-line').innerText.replace(/\s+/g, ' '));
+  R.push(['explore: a fresh pad says "No coins yet. Launch the first." with the button, "none yet" paid', emptyB.includes('No coins yet. Launch the first.') && emptyB.includes('Launch a coin') && /Paid to holders so far none yet/.test(tEmpty) && !/of it shielded/.test(tEmpty)]);
   // the launch window (contract v2.8; mock ?window=open: SNARKS launched the moment this page loaded, so its first 5 seconds are open here): the seconds left and the fee now count down,
   // Buy is held as "Wait N s", and it opens when the engine says the window has closed. Sampled every 100 ms from the first look until 1.5 s after the timer is gone.
   await p.goto('http://localhost:5199/?window=open#/coin/' + mint, { waitUntil: 'domcontentloaded' });
@@ -413,6 +416,7 @@ const body = p => p.evaluate(() => document.body.innerText);
   await p.setViewport({ width: 1280, height: 900 });
   // a v2.5 engine (the one live on snarks.fun on 2026-10-04): every v2.6 block hides or falls back, nothing errors
   await p.goto('http://localhost:5199/?v25=1#/', { waitUntil: 'networkidle0' }); await sleep(600);
+  await gridView();
   R.push(['v2.5 engine: the home tape is hidden and the cards show no "ZEC to go"', await p.evaluate(() => document.querySelector('.tape-sec').hidden && !document.querySelector('.grid .card .togo') && document.querySelectorAll('.grid .card').length === 5)]);
   await p.goto('http://localhost:5199/?v25=1#/coin/' + mint, { waitUntil: 'networkidle0' }); await sleep(600);
   await p.type('input[inputmode=decimal]', '0.1'); await sleep(900);
@@ -468,7 +472,7 @@ const body = p => p.evaluate(() => document.body.innerText);
   const how = await body(p);
   R.push(['how it works: fee split, three steps, hidden list, Meteora, cadence, the tribute', how.includes("Where every trade's fee goes") && how.includes('Shielded delivery in three steps') && how.includes('Hidden from the public') && how.includes('Meteora can pause it or change its fee') && how.includes('Every two days holders are paid their share as Solana ZEC. Holders who chose shielded delivery are paid once a week. Very small shares wait for a later payout; nothing is lost.') && how.includes('RELEASE THE SNARKS')]);
   // the comparison naming other launchpads, with dated sources, left the page in the copy pass (owner, 2026-10-07); its points are a "Why SNARKS pad" list with no comparison
-  R.push(['how it works: no other launchpad named and no dated claim about one; the "Why SNARKS pad" list states the differences: holders get 10% of each fee in ZEC (no transfer tax, no selling the coin\'s supply), shielded delivery a week with nothing to claim, the fees go to a 2-of-3 Squads vault (the delivery cost paid first is in the Terms)', !/pump\.fun|EmberCurve|StonkFun|Sapling can|Holder Rewards board|Other pads pay holders|12 September 2026|read on 4 October 2026/i.test(how) && how.includes('Why SNARKS pad') && /10% of it goes to the coin's holders each round: as Solana ZEC, or as native ZEC/.test(how) && /Rewards in ZEC, never in the coin\. Holders are paid from the trading fee, so payouts never sell the coin's own supply\. There is no transfer tax\./.test(how) && /Shielded if you want it\. Opt in once and your share arrives as native ZEC in your own Zcash wallet, in one shielded transaction a week\. Nothing to claim\./.test(how) && /Fees go to a vault, not a person\. The pad's share of the fees is claimed into a 2-of-3 Squads vault\. No single key can move it\./.test(how)]);
+  R.push(['how it works: no other launchpad named and no dated claim about one; the "Why SNARKS pad" list states the differences: holders get 10% of each fee in ZEC (no transfer tax, no selling the coin\'s supply), shielded delivery a week with nothing to claim, the fees go to a 2-of-3 Squads vault (the delivery cost paid first is in the Terms)', !/pump\.fun|EmberCurve|StonkFun|Holder Rewards board|Other pads pay holders|12 September 2026|read on 4 October 2026/i.test(how) && how.includes('Why SNARKS pad') && /10% of it goes to the coin's holders each round: as Solana ZEC, or as native ZEC/.test(how) && /Rewards in ZEC, never in the coin\. Holders are paid from the trading fee, so payouts never sell the coin's own supply\. There is no transfer tax\./.test(how) && /Shielded if you want it\. Opt in once and your share arrives as native ZEC in your own Zcash wallet, in one shielded transaction a week\. Nothing to claim\./.test(how) && /Fees go to a vault, not a person\. The pad's share of the fees is claimed into a 2-of-3 Squads vault\. No single key can move it\./.test(how)]);
   R.push(['how it works: after graduation the pool is Meteora\'s and Meteora can pause it or change its fee; its fee rises to about 1.2% (the 1% round trip moved to the Risk notice)', /After graduation the pool is Meteora's: Meteora can pause it or change its fee\./.test(how) && /1% rises to about 1\.2%/.test(how)]);
   R.push(['how it works: sends pay no fee ("There is no transfer tax."), and no per-tier round-trip table (the round trip is on the Risk notice, checked there)', /There is no transfer tax\./.test(how) && !/\$3\.96|\$7\.84|\$11\.64|\$19\.00/.test(how)]);
   const howWin = await p.evaluate(() => document.querySelector('#window-h').closest('section').innerText.replace(/\s+/g, ' ').trim());
@@ -503,7 +507,7 @@ const body = p => p.evaluate(() => document.body.innerText);
   R.push(['devnet faucet that answers 503 right after saying it had test money: the same plain words, never the code', /Test money temporarily unavailable/.test(raced) && !raced.includes('faucet_unavailable') && !raced.includes('Sending')]);
   await sleep(600); // the last page's last read
   if (padHits.size) console.log('other launchpads named: ' + [...padHits].join(' | '));
-  R.push([`no page the walk-through opened (${pagesRead.size} addresses, read as they changed) names pump.fun, EmberCurve, StonkFun, Sapling as a launchpad, ZCAT, Bags, BONK.fun or Jupiter Studio`, pagesRead.size >= 20 && padHits.size === 0]);
+  R.push([`no page the walk-through opened (${pagesRead.size} addresses, read as they changed) names pump.fun, EmberCurve, StonkFun, ZCAT, Bags, BONK.fun or Jupiter Studio`, pagesRead.size >= 20 && padHits.size === 0]);
   console.log(R.map(r => (r[1] ? 'PASS ' : 'FAIL ') + r[0]).join('\n')); console.log(errs.length ? 'ERR ' + errs.join('\n') : 'no page errors');
   await b.close();
 })().catch(e => { console.error('FLOW CRASH', e.message); process.exit(1) });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { router } from '../lib/router.svelte'
   import { api, ApiError } from '../lib/api'
   import type { Coin, PadMode, PadPot, Stats } from '../lib/types'
   import type { CoinQuery, CoinSort, CoinStage } from '../lib/coins'
@@ -74,10 +75,10 @@
       else if (sort === 'new' || sort === 'volume') sort = 'featured'
     }
     page = 1
-    history.replaceState(null, '', '#/coins')
+    history.replaceState(null, '', '/coins')
   }
-  function pickSort(e: Event) { sort = (e.currentTarget as HTMLSelectElement).value as CoinSort; page = 1; history.replaceState(null, '', '#/coins') }
-  function showAll() { stage = ''; sort = 'featured'; search = ''; q = ''; page = 1; history.replaceState(null, '', '#/coins') }
+  function pickSort(e: Event) { sort = (e.currentTarget as HTMLSelectElement).value as CoinSort; page = 1; history.replaceState(null, '', '/coins') }
+  function showAll() { stage = ''; sort = 'featured'; search = ''; q = ''; page = 1; history.replaceState(null, '', '/coins') }
   $effect(() => {
     const s = search.trim()
     const t = setTimeout(() => { if (s !== q) { q = s; page = 1 } }, 200)
@@ -90,16 +91,17 @@
   let fullList = $state<Coin[] | null>(null)
   let stats = $state<Stats | null>(null)
   let padPot = $state<PadPot | null>(null)
+  let nextRoundAt = $state<string | null>(null)
   let err = $state<string | null>(null)
   let pollErr = $state(false)
   let now = $state(Date.now())
   let reqId = 0
 
-  // the page lives in the address (#/coins?page=2), the house list standard
-  let page = $state(Math.max(1, Number(new URLSearchParams(location.hash.split('?')[1] || '').get('page')) || 1))
+  // the page lives in the address (/coins?page=2), the house list standard
+  let page = $state(Math.max(1, Number(new URLSearchParams(location.search).get('page')) || 1))
   function goPage(p: number) {
     page = Math.min(Math.max(1, p), pages)
-    history.replaceState(null, '', page > 1 ? `#/coins?page=${page}` : '#/coins')
+    history.replaceState(null, '', page > 1 ? `/coins?page=${page}` : '/coins')
     document.getElementById('coins-h')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' })
   }
 
@@ -138,6 +140,7 @@
   $effect(() => poll(load, POLL_MS))
   $effect(() => poll(loadStats, POLL_MS))
   $effect(() => poll(() => api.padPot().then((p) => (padPot = p), () => {}), 30_000))
+  $effect(() => poll(() => api.treasury().then((t) => (nextRoundAt = t.nextEpochAt), () => {}), 60_000))
   $effect(() => poll(loadSpot, POLL_MS))
   $effect(() => { const t = setInterval(() => (now = Date.now()), 1000); return () => clearInterval(t) })
 
@@ -199,7 +202,7 @@
     } else if (e.key === 'Enter' && at) {
       e.preventDefault()
       leaveSpot(at.mint)
-      location.hash = `#/coin/${at.mint}`
+      router.go(`/coin/${at.mint}`)
     } else if (e.key === 'o' && at) {
       e.preventDefault()
       layers.open({ kind: 'dossier', key: dossierKey(at.mint), title: `$${at.symbol}` })
@@ -231,12 +234,12 @@
       <div><dt class="label">Graduated</dt><dd class="mono">{nGrad ?? '–'}</dd></div>
       <div><dt class="label">24h volume</dt><dd class="mono">{vol === null ? '–' : `${vol} ZEC`}</dd></div>
     </dl>
-    <a class="btn primary" href="#/launch">Launch a coin</a>
+    <a class="btn primary" href="/launch">Launch a coin</a>
   </header>
 
   {#if spot}
     <!-- the pad's one big face: the largest market cap, letscash's LARGEST translated to paper -->
-    <a class="spot panel" href="#/coin/{spot.mint}">
+    <a class="spot panel" href="/coin/{spot.mint}">
       <CoinImage src={spot.imageUrl} symbol={spot.symbol} size={96} />
       <span class="s-t"><span class="label">The biggest on the pad</span><strong class="s-name">{spot.name}</strong><span class="mono s-sym">${spot.symbol}</span></span>
       <dl class="s-nums">
@@ -264,16 +267,16 @@
     {/if}
     <AuditToggle />
     <input class="input search" type="search" placeholder="Search coins" aria-label="Search coins by name or ticker" autocomplete="off" bind:value={search} />
-    <button class="chipbtn" type="button" aria-pressed={shieldedOnly} onclick={() => { shieldedOnly = !shieldedOnly; page = 1; history.replaceState(null, '', '#/coins') }}>
+    <button class="chipbtn" type="button" aria-pressed={shieldedOnly} onclick={() => { shieldedOnly = !shieldedOnly; page = 1; history.replaceState(null, '', '/coins') }}>
       <span class="key hatch" aria-hidden="true"></span>Shielded delivery
     </button>
-    <button class="chipbtn" type="button" aria-pressed={watchingOnly} onclick={() => { watchingOnly = !watchingOnly; rereadWatch(); page = 1; history.replaceState(null, '', '#/coins') }}>
+    <button class="chipbtn" type="button" aria-pressed={watchingOnly} onclick={() => { watchingOnly = !watchingOnly; rereadWatch(); page = 1; history.replaceState(null, '', '/coins') }}>
       <span class="key star" aria-hidden="true">★</span>Watching
     </button>
   </div>
   {#if pollErr}<p class="live error" role="alert">Lost the connection to the pad. Trying again every {POLL_MS / 1000}s.</p>{/if}
 
-  <Bells coins={shownCoins} {bag} {padPot} {now} />
+  <Bells coins={shownCoins} {bag} {padPot} nextAt={nextRoundAt} {now} />
 
   {#if shownCoins === null}
     {#if failed}
@@ -289,13 +292,13 @@
     {:else if filtering}
       <div class="none"><p class="muted">No coins match.</p><button class="btn ghost" type="button" onclick={showAll}>Show all coins</button></div>
     {:else}
-      <div class="panel empty"><p>No coins yet. Launch the first.</p><a class="btn primary" href="#/launch">Launch a coin</a></div>
+      <div class="panel empty"><p>No coins yet. Launch the first.</p><a class="btn primary" href="/launch">Launch a coin</a></div>
     {/if}
   {:else if view === 'list'}
     <!-- the ledger: the one surface allowed past ten datapoints. One unit per column, the unit
          in the header; the slow cells fill in for the rows on screen only. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="list" class:walking={cursor >= 0} style:--supply-col={dens === 3 ? '112px' : undefined} role="table" aria-label="Coins, as a ledger" onclickcapture={(e) => { const a = (e.target as HTMLElement).closest('a[href^="#/coin/"]'); if (a) leaveSpot(a.getAttribute('href')!.slice(7)) }}>
+    <div class="list" class:walking={cursor >= 0} style:--supply-col={dens === 3 ? '112px' : undefined} role="table" aria-label="Coins, as a ledger" onclickcapture={(e) => { const a = (e.target as HTMLElement).closest('a[href^="/coin/"]'); if (a) leaveSpot(a.getAttribute('href')!.slice(7)) }}>
       <div class="dhead" role="row">
         <span role="columnheader" class="label">Coin</span>
         <span role="columnheader" class="label num">ZEC / 1M</span>
@@ -329,7 +332,7 @@
     <div class="grid">
       {#each shownCoins as c (c.mint)}<div class="cardcell" animate:flip={dataTween()}><CoinCard coin={c} rate={zecUsd.rate} {now} gallery={tab === 'graduated'} /></div>{/each}
       {#if offerLaunch}
-        <a class="card launch panel" href="#/launch">
+        <a class="card launch panel" href="/launch">
           <span class="h3">Your coin here.</span>
           <span class="muted">A name, a ticker, a drawing. It pays its holders in ZEC from its first trade.</span>
           <span class="btn primary">Launch a coin</span>

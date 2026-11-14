@@ -104,7 +104,7 @@
     <button class="pin" type="button" aria-pressed={pinned} aria-label={pinned ? `Take ${coin.name} off the compare shelf` : `Pin ${coin.name} to compare`} title={pinNote ? `The shelf holds ${MAX_PINS} coins` : pinned ? 'On the compare shelf' : 'Pin to compare'} onclick={pin}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3.5" width="8" height="8" rx="1" /><rect x="6.5" y="5.5" width="8" height="8" rx="1" /></svg>
     </button>
-    <a class="who" href="#/coin/{coin.mint}">
+    <a class="who" href="/coin/{coin.mint}">
       <CoinImage src={coin.imageUrl} symbol={coin.symbol} size={26} />
       <span class="names"><span class="nm">{coin.name}</span><span class="sym mono">${coin.symbol}</span></span>
     </a>

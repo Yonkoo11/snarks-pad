@@ -127,8 +127,9 @@ describe.each(["429", "hang"] as const)("the chain cannot be read (an RPC that %
       const holders = await timed(api.base, "GET", `/coins/${api.withFacts}/holders`);
       expect([holders.status, holders.ms < 5_000, holders.body.holdersCount, holders.body.poolPct]).toEqual([200, true, 2, null]);
 
-      // one attempt per call and a breaker that opened after three: a handful of requests reached the RPC, not one per retry
-      expect(rpc.seen.requests).toBeLessThanOrEqual(8);
+      // one attempt per call and a breaker that opened after three: a handful of requests reached the RPC, not one per retry. The quote, trade-tx and
+      // launch-tx routes go past the open breaker (the priority lane, src/rpcGuard.ts asPriority): one bounded attempt each, so up to three more.
+      expect(rpc.seen.requests).toBeLessThanOrEqual(11);
     } finally {
       api.proc.kill();
       rpc.server.stop(true);

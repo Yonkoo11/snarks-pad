@@ -15,7 +15,7 @@ import { ensureDbcConfig } from "../src/dbc/setup";
 import { buildLaunchTx, confirmLaunch } from "../src/dbc/launch";
 import { buildTradeTx } from "../src/dbc/trade";
 import { readCoinView } from "../src/dbc/read";
-import { tradeSplit } from "../src/dbc/tiers";
+import { tradeSplit, teamShareOfClaimBps } from "../src/dbc/tiers";
 import { clearQuoteCaches, quoteReads, QUOTE_MAX_AGE_MS } from "../src/dbc/quote";
 import { splitClaim } from "../src/epoch/split";
 import * as db from "../src/db";
@@ -134,7 +134,7 @@ describe.if(live)("trader routes on a real pool", () => {
     await new Promise((r) => setTimeout(r, QUOTE_MAX_AGE_MS + 50));
     const c = (await get(`/coins/${mint}/quote?side=buy&amount=3000000`)).body;
     expect(c.at > a.at).toBe(true);
-  });
+  }, 15_000); // two waits of QUOTE_MAX_AGE_MS plus three reads: over bun's 5 s default
 
   test("pot: the pool's accrued partner fee is what the fee model says the first buy produced, split holders/team the way an epoch splits it", async () => {
     const pot = await get(`/coins/${mint}/pot`);
@@ -143,7 +143,7 @@ describe.if(live)("trader routes on a real pool", () => {
     expect(pot.body.accruedZats).toBe(model.partner.toString());
     const metrics = await getDbcClient().state.getPoolFeeMetrics(db.getCoin(mint)!.poolId!);
     expect(pot.body.accruedZats).toBe(metrics.current.partnerQuoteFee.toString());
-    const { holders, team } = splitClaim(model.partner, config.epoch.team.shareBps);
+    const { holders, team } = splitClaim(model.partner, teamShareOfClaimBps(100, config.epoch.team.shareBps, 25)); // policy 2026-11-01: the 1% tier gives its creator 25% of the post-Meteora 80%; holders get 25% of the whole fee
     expect([pot.body.holdersZats, pot.body.teamZats]).toEqual([holders.toString(), team.toString()]);
     expect(pot.body.lastPayout).toBeNull();
     expect(pot.body.minClaimZats).toBe(config.epoch.minClaimZats.toString());
@@ -159,7 +159,7 @@ describe.if(live)("trader routes on a real pool", () => {
     expect(f.config.id).toBe(coin.configId!);
     for (const section of ["config", "curveFee", "creatorShare", "migration", "liquidity", "feeClaimer"]) expect(f[section].source).toBe(coin.configId!);
     expect(f.curveFee.bps).toBe(100);
-    expect(f.creatorShare).toMatchObject({ bps: 0, percentage: 0 });
+    expect(f.creatorShare).toMatchObject({ bps: 2000, percentage: 25 }); // policy 2026-11-01 (commit 9ed57a6): the 1% tier carries a 20%-of-fee creator share
     expect(f.migration.thresholdZats).toBe(db.getDbcConfig(coin.configId!)!.migrationQuoteThreshold);
     expect(f.liquidity).toMatchObject({ partnerLockedPct: 100, creatorLockedPct: 0, unlockedPct: 0 });
     expect(f.graduatedFee).toMatchObject({ minBps: 100, maxBps: 120, source: "Hv8Lmzmnju6m7kcokVKvwqz7QPmdX9XfKjJsXz8RXcjp" });

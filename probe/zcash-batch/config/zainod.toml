@@ -1,0 +1,10 @@
+backend = 'fetch'
+network = 'Regtest'
+ephemeral_finalised_state = true
+
+[grpc_settings]
+listen_address = '127.0.0.1:8137'
+
+[validator_settings]
+validator_grpc_listen_address = '127.0.0.1:18230'
+validator_jsonrpc_listen_address = '127.0.0.1:18232'

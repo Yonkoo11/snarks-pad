@@ -13,6 +13,7 @@ import * as db from "../db";
  */
 export function payoutRail(p: db.PayoutRow): "solana" | "shielded" | "none" {
   if (!p.sentAt || !p.sig) return "none";
+  if (p.flag === "team") return "none"; // the team's own shielded slice is part of the team share, never a holder payout
   if (p.sig.startsWith("carried:") || p.sig === "zero_after_fee") return "none"; // never real money, regardless of kind
   if (p.kind === "solana") return "solana";
   if (p.sig.startsWith("fallback_solana:")) return "solana";
@@ -128,7 +129,7 @@ export function epochSplit(e: db.EpochRow) {
     holdersZats: (BigInt(e.harvestedZats) - teamZats).toString(),
     teamZats: teamZats.toString(),
     deliveryCostZats: cost === null ? null : (cost > 0n ? cost : 0n).toString(),
-    teamNetZats: resolved ? (BigInt(e.teamSolanaZats!) + BigInt(e.teamNativeZats ?? "0")).toString() : null,
+    teamNetZats: resolved ? (BigInt(e.teamSolanaZats!) + BigInt(e.teamNativeZats ?? "0") + BigInt(e.teamShieldedZats ?? "0")).toString() : null,
     holderShortfallZats: (e.holderShortfallZats ?? "0"),
   };
 }

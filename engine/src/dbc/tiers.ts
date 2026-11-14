@@ -10,14 +10,31 @@
 // `amount` is the trade's gross quote amount: the buyer's input on a buy, the curve's output before the fee on a sell
 // (fees are collected in the quote token on both sides, CollectFeeMode::QuoteToken). With a referral, 20% of `protocol`
 // goes to the referrer instead of Meteora (HOST_FEE_PERCENT); that never changes `creator` or `partner`.
-// The pad's own 12.5/87.5 holders/team policy then applies to what the keeper claims (`partner`), in epoch/split.ts.
+// The pad's own policy (holders 25% of the whole fee on every tier) then applies to what the keeper claims (`partner`), in epoch/split.ts.
 import { feeSplitBps, splitClaim } from "../epoch/split";
 import { reviewedTier, windowScheduleOf } from "./reviewed";
 
 const FEE_DENOMINATOR = 1_000_000_000n;
 const PROTOCOL_PERCENT = 20n;
-/** The pad's published policy (2026-10-12): of what the keeper claims, holders get 12.5% and the team 87.5% (config.epoch.team.shareBps default). */
-export const POLICY_TEAM_SHARE_BPS = 8750;
+/** The pad's published policy (owner, 2026-11-01): holders get 25% of the WHOLE fee on every tier. */
+export const HOLDERS_SHARE_OF_FEE_BPS = 2500;
+/** The team's share of a claim with no creator share (holders 25 of the 80 the pad claims = 31.25%): the older 1% setup; also the ceiling config.epoch.team.shareBps defaults to. */
+export const POLICY_TEAM_SHARE_BPS = 6875;
+
+/**
+ * The team's share of what the keeper claims on a tier, in bps of the claim: whatever leaves holders with 25% of the whole fee
+ * (6875 of a 1% claim with no creator share, 5833 with the 25% one, 3750 on the 50% tiers). `ceilingBps` (the env value) may only lower it, never raise it.
+ * `creatorPct` is the creator share of the config the coin launched on; left out, it is the tier's reviewed value (what a new launch gets).
+ */
+export function teamShareOfClaimBps(tierBps: number, ceilingBps: number = POLICY_TEAM_SHARE_BPS, creatorPct?: number): number {
+  const tier = reviewedTier(tierBps);
+  if (!tier) throw new Error(`${tierBps} bps is not a reviewed fee tier`);
+  const claimedBps = 8000 - (8000 * (creatorPct ?? tier.creatorFeePercentage)) / 100;
+  // Above a 68.75% creator share the vault's part is less than the 25% holders' floor: holders get all of it, the team nothing. At 100% there is nothing to split.
+  if (claimedBps <= HOLDERS_SHARE_OF_FEE_BPS) return 0;
+  const policy = 10_000 - Math.round((HOLDERS_SHARE_OF_FEE_BPS * 10_000) / claimedBps);
+  return Math.max(0, Math.min(policy, ceilingBps));
+}
 
 export interface SwapFeeSplit {
   fee: bigint;
@@ -52,11 +69,12 @@ export function splitSwapFee(amount: bigint, feeNumerator: bigint, creatorPercen
  * fee the program charged that trade; left out, it is the tier's own fee, which is what every trade pays once the launch window has closed
  * (a trade inside the window pays the period's numerator: dbc/window.ts feeNumeratorAt). Only the amounts move with it, never the shares.
  */
-export function tradeSplit(amount: bigint, tierBps: number, feeNumerator?: bigint): TradeSplit {
+export function tradeSplit(amount: bigint, tierBps: number, feeNumerator?: bigint, creatorPct?: number): TradeSplit {
   const tier = reviewedTier(tierBps);
   if (!tier) throw new Error(`${tierBps} bps is not a reviewed fee tier`);
-  const s = splitSwapFee(amount, feeNumerator ?? feeNumeratorOf(tier.bps), tier.creatorFeePercentage);
-  const { holders, team } = splitClaim(s.partner, POLICY_TEAM_SHARE_BPS);
+  const pct = creatorPct ?? tier.creatorFeePercentage;
+  const s = splitSwapFee(amount, feeNumerator ?? feeNumeratorOf(tier.bps), pct);
+  const { holders, team } = splitClaim(s.partner, teamShareOfClaimBps(tier.bps, POLICY_TEAM_SHARE_BPS, pct));
   return { ...s, holders, team };
 }
 
@@ -70,14 +88,15 @@ export interface TierShares {
   teamBps: number;
 }
 
-/** The tier's shares of the whole fee, for display (the program's per-swap rounding is in `tradeSplit`). `teamShareBps` is the policy's, of the claimed part. */
-export function tierShares(tierBps: number, teamShareBps: number = POLICY_TEAM_SHARE_BPS): TierShares {
+/** The tier's shares of the whole fee, for display (the program's per-swap rounding is in `tradeSplit`). `teamShareBps` is the ceiling on the team's share of the claimed part (it may only lower the policy's). */
+export function tierShares(tierBps: number, teamShareBps: number = POLICY_TEAM_SHARE_BPS, creatorPct?: number): TierShares {
+  const teamOfClaimBps = teamShareOfClaimBps(tierBps, teamShareBps, creatorPct);
   const tier = reviewedTier(tierBps);
   if (!tier) throw new Error(`${tierBps} bps is not a reviewed fee tier`);
   const afterMeteoraBps = 8000; // 100% - Meteora's 20%, in bps of the fee
-  const creatorBps = (afterMeteoraBps * tier.creatorFeePercentage) / 100;
+  const creatorBps = (afterMeteoraBps * (creatorPct ?? tier.creatorFeePercentage)) / 100;
   const claimedBps = afterMeteoraBps - creatorBps;
-  const split = feeSplitBps(claimedBps, teamShareBps);
+  const split = feeSplitBps(claimedBps, teamOfClaimBps);
   return { meteoraBps: 10_000 - afterMeteoraBps, creatorBps, claimedBps, holdersBps: split.holders, teamBps: split.team };
 }
 

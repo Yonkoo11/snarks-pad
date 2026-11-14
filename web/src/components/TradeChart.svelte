@@ -9,6 +9,7 @@
   import type { Coin, Epoch, FeedTrade, PadMode } from '../lib/types'
   import { TIMEFRAMES, secOf, pushObs, priceDecimals, type Candle, type Timeframe } from '../lib/candles'
   import { loadCandles, type CandleResult } from '../lib/candleSource'
+  import { tradingPool } from '../lib/pool'
   import { VerticalLines } from '../lib/chartPrimitives'
   import { hilite } from '../lib/hilite.svelte'
   import { theme } from '../lib/theme.svelte'
@@ -22,6 +23,7 @@
   // primitives, so an effect that reads them is not re-run every time the page hands this component a fresh coin object (every few seconds)
   const mint = $derived(coin.mint)
   const poolId = $derived(coin.poolId)
+  const stage = $derived(coin.stage)
 
   let tf = $state<Timeframe>('15m')
   let unit = $state<'zec' | 'usd'>('zec')
@@ -37,10 +39,10 @@
 
   // ---- the data
   async function load() {
-    try { res = await loadCandles({ mint, pool: poolId, tf, mode }); failed = false }
+    try { res = await loadCandles({ mint, pool: await tradingPool(mint, poolId, stage), tf, mode }); failed = false }
     catch { failed = true }
   }
-  $effect(() => { void [mint, tf, mode, poolId]; res = null; failed = false; return poll(load, 30_000) })
+  $effect(() => { void [mint, tf, mode, poolId, stage]; res = null; failed = false; return poll(load, 30_000) })
   $effect(() => {
     void mint
     return poll(() => api.trades({ mint, limit: 40 }).then((r) => (trades = r.trades), () => {}), 30_000)
@@ -137,10 +139,12 @@
     return out
   }
   let fitKey = ''
+  let drawnLast = 0
   $effect(() => {
     if (!chart || !cs) return
     const c = col()
     const drawn = withGaps(candles, sec)
+    drawnLast = drawn.length ? drawn[drawn.length - 1].time : 0
     const pts = candles.flatMap((x) => [x.low * k, x.high * k])
     const dec = priceDecimals(pts)
     cs.applyOptions({ priceFormat: { type: 'price', precision: dec.precision, minMove: dec.minMove } })
@@ -168,12 +172,17 @@
     const tail = live
     if (!chart || !cs || !tail || candles.length === 0) return
     const c = col()
-    const lastTime = candles[candles.length - 1].time
+    // the series may already hold newer bars from an earlier run of this effect, so start from what is drawn, not from the source's last candle
+    let lastTime = Math.max(candles[candles.length - 1].time, drawnLast)
     for (const x of tail) {
+      // a bar older than the newest one drawn cannot be updated (the chart throws); the source's next read has it
+      if (x.time < lastTime) continue
       // buckets with no trade between the source's last candle and a new one stay empty
       if (x.time > lastTime) for (let t = lastTime + sec; t < x.time && (x.time - lastTime) / sec <= GAP_CAP; t += sec) cs.update({ time: t as UTCTimestamp })
       cs.update({ time: x.time as UTCTimestamp, open: x.open * k, high: x.high * k, low: x.low * k, close: x.close * k })
       vs?.update({ time: x.time as UTCTimestamp, value: x.volume * (usd ?? 1), color: a(x.close >= x.open ? c.good : c.bad, 0.45) })
+      lastTime = x.time
+      drawnLast = x.time
     }
   })
 

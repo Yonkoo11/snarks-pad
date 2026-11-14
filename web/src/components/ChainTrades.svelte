@@ -3,7 +3,7 @@
   // GeckoTerminal), elsewhere the trades the pad recorded. Filter by side, by size against this coin's own trades, by the creator,
   // by you. A row points at its candle on the chart and the chart's crosshair lights its rows; a wallet opens as a layer.
   import type { Coin, FeedTrade, PadMode } from '../lib/types'
-  import { poolTrades, chainFromRecorded, type ChainTrade } from '../lib/pool'
+  import { poolTrades, tradingPool, chainFromRecorded, type ChainTrade } from '../lib/pool'
   import { api } from '../lib/api'
   import { poll } from '../lib/poll'
   import { ago, short } from '../lib/format'
@@ -17,6 +17,7 @@
   // primitives: an effect reading these is not re-run when the page hands over a fresh coin object
   const mint = $derived(coin.mint)
   const poolId = $derived(coin.poolId)
+  const stage = $derived(coin.stage)
   let rows = $state<ChainTrade[] | null>(null)
   let source = $state<'chain' | 'recorded'>('chain')
   let failed = $state(false)
@@ -27,12 +28,12 @@
 
   async function load() {
     try {
-      if (mode === 'mainnet' && poolId) { rows = await poolTrades(poolId, mint); source = 'chain' }
+      if (mode === 'mainnet' && poolId) { rows = await poolTrades(await tradingPool(mint, poolId, stage), mint); source = 'chain' }
       else { rows = chainFromRecorded((await api.trades({ mint, limit: 40 })).trades as FeedTrade[]); source = 'recorded' }
       failed = false; readAt = Date.now()
     } catch { failed = true }
   }
-  $effect(() => { void [mint, poolId, mode]; rows = null; take = 40; return poll(load, 15_000) })
+  $effect(() => { void [mint, poolId, stage, mode]; rows = null; take = 40; return poll(load, 15_000) })
 
   const all = $derived(rows ?? [])
   const maxZec = $derived(Math.max(0, ...all.map((t) => t.zec)))
@@ -65,7 +66,7 @@
   {:else if !rows}
     <div class="skel" style="height: 200px" aria-busy="true" role="status" aria-label="Loading the trades"></div>
   {:else if all.length === 0}
-    <p class="muted">No trades yet. The first buy starts the curve.</p>
+    <p class="muted">{coin.stage === 'graduated' ? 'No trades on the pool in the last day.' : 'No trades yet. The first buy starts the curve.'}</p>
   {:else}
     <div class="tbl" role="table" aria-label="Trades">
       <div class="r h" role="row"><span class="label" role="columnheader">Time</span><span class="label" role="columnheader">Side</span><span class="label num" role="columnheader">ZEC</span><span class="label num hide-sm" role="columnheader">Tokens</span><span class="label" role="columnheader">Wallet</span><span class="label" role="columnheader"></span></div>

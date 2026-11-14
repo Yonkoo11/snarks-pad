@@ -79,7 +79,7 @@
       <p class="muted sub"><span class="mono">${coin.symbol}</span>, created {ago(coin.createdAt)}, <span>{feeChip(coin)}</span></p>
     </div>
     <div class="acts">
-      <a class="btn" href="#/coin/{mint}" onclick={() => leaveSpot(mint)}>Open the full page</a>
+      <a class="btn" href="/coin/{mint}" onclick={() => leaveSpot(mint)}>Open the full page</a>
       <button class="btn ghost" type="button" aria-pressed={following} onclick={follow} title="Follow: the pulse's Following chip and the ledger's Watching list show it">{following ? '★ Following' : '☆ Follow'}</button>
       <button class="btn ghost" type="button" aria-pressed={pinned} onclick={() => compare.toggle(mint)}>{pinned ? 'Unpin from compare' : 'Pin to compare'}</button>
     </div>
@@ -92,7 +92,7 @@
     <div><dt class="label">Holders</dt><dd class="mono">{coin.holders === null ? '–' : coin.holders.toLocaleString('en-US')}</dd></div>
   </dl>
 
-  <DecisionStrip {coin} {pot} {now} />
+  <DecisionStrip {coin} {pot} nextAt={treasury?.nextEpochAt ?? null} {now} />
 
   <div class="seg tabs" role="tablist" aria-label="Coin details">
     {#each TABS as t (t.id)}

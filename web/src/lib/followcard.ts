@@ -64,7 +64,7 @@ export async function renderFollowCard(m: CardModel): Promise<HTMLCanvasElement 
     x.fillText(`Newest round: ${m.round.n}${m.round.hash ? `, holder file ${m.round.hash.slice(0, 10)}…${m.round.hash.slice(-6)}` : ''}`, 72, H - 96)
   }
   x.font = '400 22px "Atkinson Hyperlegible", sans-serif'; x.fillStyle = INK2
-  x.fillText('Check any round yourself at snarks.fun/#/payouts', 72, H - 62)
+  x.fillText('Check any round yourself at snarks.fun//payouts', 72, H - 62)
 
   const art = await loadImage('/mascot-cut.webp')
   if (art) { const h = 380, w = Math.round((h * 260) / 373); x.drawImage(art, W - w - 80, H - h - 52, w, h) }

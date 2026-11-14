@@ -105,11 +105,11 @@ export function windowScheduleOf(endBps: number): WindowSchedule {
  * window's per-step reduction), `creator_trading_fee_percentage`, the DAMM v2 migration fee option (which names the DAMM v2 config), and the
  * partner / creator split of the graduated LP (all of it permanently locked).
  *
- * `creatorFeePercentage` is a SHARE of what is left after Meteora's 20%, rounded down (DBC state/config.rs:1014-1033), so it is
- * chosen to leave the vault 0.80% of every trade at every tier: 0.8 x fee x (100 - pct) / 100. That keeps holders at 0.10% and the
- * team at 0.70% (the 12.5/87.5 policy of the epoch engine since 2026-10-12), except 6% where a whole-number percentage cannot be exact (83 leaves
- * 0.816%: holders 0.102%, team 0.714%). The LP split after graduation uses the same percentages, so the vault earns the same
- * share of the graduated pool's fee. The tier id is its curve fee in bps. Changing any value needs a new S1 review.
+ * `creatorFeePercentage` is a SHARE of what is left after Meteora's 20%, rounded down (DBC state/config.rs:1014-1033). Since 2026-10-28
+ * every paid tier splits that remainder 50/50 between the creator and the vault (creator 40% of the fee, vault 40%, Meteora 20%), and
+ * the graduated LP is split 50/50 the same way. The vault's 40% then divides between holders (25% of the whole fee) and team (the rest) as the epoch engine's policy sets.
+ * The 1% tier's setup made for new launches gives the creator 25% of the remainder (0.2% of a trade); the setup $SNARKS and the first 1% coins launched
+ * on gives the creator nothing and stays that way (LEGACY_CREATOR_PERCENTAGE). The tier id is its curve fee in bps. Changing any value needs a new S1 review.
  */
 export interface ReviewedTier {
   /** The flat fee on the bonding curve, in bps: also the tier's id. */
@@ -131,7 +131,7 @@ export const DEFAULT_TIER_BPS = 100;
 
 export const REVIEWED_TIERS: Readonly<Record<number, ReviewedTier>> = Object.freeze({
   100: {
-    bps: REVIEWED_CONFIG.feeBps, creatorFeePercentage: 0, migrationFeeOption: REVIEWED_CONFIG.migrationFeeOption,
+    bps: REVIEWED_CONFIG.feeBps, creatorFeePercentage: 25, migrationFeeOption: REVIEWED_CONFIG.migrationFeeOption,
     dammMigrationConfig: REVIEWED_CONFIG.dammMigrationConfig, partnerLockedLpPercentage: 100, creatorLockedLpPercentage: 0, postGraduationFeeBps: 100,
   },
   200: {
@@ -139,19 +139,58 @@ export const REVIEWED_TIERS: Readonly<Record<number, ReviewedTier>> = Object.fre
     dammMigrationConfig: "2c4cYd4reUYVRAB9kUUkrq55VPyy2FNQ3FDL4o12JXmq", partnerLockedLpPercentage: 50, creatorLockedLpPercentage: 50, postGraduationFeeBps: 200,
   },
   400: {
-    bps: 400, creatorFeePercentage: 75, migrationFeeOption: MigrationFeeOption.FixedBps400,
-    dammMigrationConfig: "AkmQWebAwFvWk55wBoCr5D62C6VVDTzi84NJuD9H7cFD", partnerLockedLpPercentage: 25, creatorLockedLpPercentage: 75, postGraduationFeeBps: 400,
+    bps: 400, creatorFeePercentage: 50, migrationFeeOption: MigrationFeeOption.FixedBps400,
+    dammMigrationConfig: "AkmQWebAwFvWk55wBoCr5D62C6VVDTzi84NJuD9H7cFD", partnerLockedLpPercentage: 50, creatorLockedLpPercentage: 50, postGraduationFeeBps: 400,
   },
   600: {
-    bps: 600, creatorFeePercentage: 83, migrationFeeOption: MigrationFeeOption.FixedBps600,
-    dammMigrationConfig: "DbCRBj8McvPYHJG1ukj8RE15h2dCNUdTAESG49XpQ44u", partnerLockedLpPercentage: 17, creatorLockedLpPercentage: 83, postGraduationFeeBps: 600,
+    bps: 600, creatorFeePercentage: 50, migrationFeeOption: MigrationFeeOption.FixedBps600,
+    dammMigrationConfig: "DbCRBj8McvPYHJG1ukj8RE15h2dCNUdTAESG49XpQ44u", partnerLockedLpPercentage: 50, creatorLockedLpPercentage: 50, postGraduationFeeBps: 600,
   },
   // 10% on the curve only: Meteora has no fixed 10% DAMM v2 pool, so it graduates into the 6% one (copy says so).
   1000: {
-    bps: 1000, creatorFeePercentage: 90, migrationFeeOption: MigrationFeeOption.FixedBps600,
-    dammMigrationConfig: "DbCRBj8McvPYHJG1ukj8RE15h2dCNUdTAESG49XpQ44u", partnerLockedLpPercentage: 17, creatorLockedLpPercentage: 83, postGraduationFeeBps: 600,
+    bps: 1000, creatorFeePercentage: 50, migrationFeeOption: MigrationFeeOption.FixedBps600,
+    dammMigrationConfig: "DbCRBj8McvPYHJG1ukj8RE15h2dCNUdTAESG49XpQ44u", partnerLockedLpPercentage: 50, creatorLockedLpPercentage: 50, postGraduationFeeBps: 600,
   },
 });
+
+/**
+ * `creator_trading_fee_percentage` of the 1% setups made before 2026-11-01 (creator 0). A config is permanent, so those coins keep it forever;
+ * only the other tiers have no older setup. A recorded or pinned config is accepted with its tier's spec value or, for tier 100 only, this one.
+ */
+export const LEGACY_CREATOR_PERCENTAGE: Readonly<Record<number, number>> = Object.freeze({ 100: 0 });
+
+/** The creator percentage a config of this tier has when nothing was recorded for it: the older setup's value if the tier had one, else the spec's. */
+export function legacyCreatorPercentage(bps: number): number {
+  return LEGACY_CREATOR_PERCENTAGE[bps] ?? requireReviewed(bps).creatorFeePercentage;
+}
+
+/** Every `creator_trading_fee_percentage` a config of this tier may carry: the spec's, and the older setup's where the tier has one. */
+export function acceptedCreatorPercentages(bps: number): number[] {
+  const t = requireReviewed(bps);
+  const old = LEGACY_CREATOR_PERCENTAGE[bps];
+  return old === undefined || old === t.creatorFeePercentage ? [t.creatorFeePercentage] : [t.creatorFeePercentage, old];
+}
+
+function requireReviewed(bps: number): ReviewedTier {
+  const t = reviewedTier(bps);
+  if (!t) throw new Error(`${bps} bps is not a reviewed fee tier`);
+  return t;
+}
+
+/** A creator share a person may type: a whole percent from 0 to 100 (anything else, 37.5, -1, 101, text, is refused before a config is built). */
+export function isCreatorPercentage(n: unknown): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 100;
+}
+
+/**
+ * A tier with a typed creator share (a per-launch config): the fee rate is one of the menu's, the creator's share of what is left after Meteora's 20% is the
+ * typed whole percent, and the graduated LP is split the same way (creator locked = share, vault locked = the rest), so the creator keeps collecting that
+ * share of the pool's fee after graduation. Everything else is the menu tier's, unchanged.
+ */
+export function customTier(bps: number, creatorPercent: number): ReviewedTier {
+  if (!isCreatorPercentage(creatorPercent)) throw new Error(`creator share ${String(creatorPercent)} is not a whole percent from 0 to 100`);
+  return { ...requireReviewed(bps), creatorFeePercentage: creatorPercent, creatorLockedLpPercentage: creatorPercent, partnerLockedLpPercentage: 100 - creatorPercent };
+}
 
 export const TIER_MENU_BPS: readonly number[] = Object.freeze(Object.keys(REVIEWED_TIERS).map(Number).sort((a, b) => a - b));
 

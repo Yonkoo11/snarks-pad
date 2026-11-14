@@ -4,7 +4,7 @@
 // Connection to a local stub server that answers every call 429.
 import { describe, expect, test } from "bun:test";
 import { Connection, PublicKey } from "@solana/web3.js";
-import { ChainUnavailableError, isChainUnavailable, makeRpcGuard, settleWithin, withinDeadline, type RpcGuardOptions } from "../src/rpcGuard";
+import { asPriority, ChainUnavailableError, isChainUnavailable, makeRpcGuard, settleWithin, withinDeadline, type RpcGuardOptions } from "../src/rpcGuard";
 import { makeRpcUsage, type RpcUsageRow } from "../src/rpcUsage";
 
 const BODY = (method: string) => JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] });
@@ -413,5 +413,21 @@ describe("waiting with a bound", () => {
     const t0 = performance.now();
     expect(await settleWithin(new Promise(() => undefined), 30)).toEqual({ ok: false });
     expect(performance.now() - t0).toBeLessThan(200);
+  });
+});
+
+describe("the priority lane", () => {
+  test("a call made inside asPriority is not refused as paced when background calls hold every turn, and an open breaker does not stop it", async () => {
+    const r = rig({ maxPerSecond: 1, sleep: async () => undefined });
+    await r.call(); // the next free turn is now 1 s away, past the 50 ms timeout
+    expect((await failure(r.call())).reason).toBe("paced");
+    const res = await asPriority(() => r.call());
+    expect(res.status).toBe(200);
+    const b = rig();
+    b.setAnswer(async () => TOO_MANY());
+    for (let i = 0; i < 3; i++) await failure(b.call());
+    expect((await failure(b.call())).reason).toBe("breaker_open");
+    b.setAnswer(async () => OK());
+    expect((await asPriority(() => b.call())).status).toBe(200);
   });
 });

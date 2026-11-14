@@ -9,7 +9,7 @@
   import { zecUsd } from '../lib/usd.svelte'
   import { poll } from '../lib/poll'
 
-  const { coin, now }: { coin: Coin; now: number } = $props()
+  const { coin, nextAt = null, now }: { coin: Coin; nextAt?: string | null; now: number } = $props()
   const PRESETS = ['0.1', '0.5', '1', '5']
   const mint = $derived(coin.mint) // a primitive: effects reading it are not re-run when the page hands over a fresh coin object
   let amount = $state('0.5')
@@ -64,7 +64,7 @@
       <div><dt class="label">Price impact</dt><dd class="mono">{q.priceImpactBps === 0 ? 'none worth naming' : `${(q.priceImpactBps / 100).toFixed(2)}%`}</dd></div>
       <div><dt class="label">Pool fee</dt><dd class="mono">{zec(q.feeZec, 5)} ZEC{q.feeBps ? ` (${(q.feeBps / 100).toFixed(2)}%)` : ''}</dd></div>
       <div><dt class="label">Share of the paying supply</dt><dd class="mono">{share === null ? '–' : share >= 0.01 ? `${(share * 100).toFixed(2)}%` : `${(share * 100).toFixed(4)}%`}</dd></div>
-      <div class="wide"><dt class="label">Of the next round's pot, as things stand</dt><dd class="mono">{cut === null ? '–' : `${zec(cut, 6)} ZEC`}{#if pot?.nextPayoutAt}<span class="muted">&nbsp;in {countdown(pot.nextPayoutAt, now)}</span>{/if}</dd></div>
+      <div class="wide"><dt class="label">Of the next round's pot, as things stand</dt><dd class="mono">{cut === null ? '–' : `${zec(cut, 6)} ZEC`}{#if nextAt ?? pot?.nextPayoutAt}<span class="muted">&nbsp;in {countdown((nextAt ?? pot?.nextPayoutAt)!, now)}</span>{/if}</dd></div>
     </dl>
     <p class="muted fine">This is today's arithmetic, not a forecast. The pot, the holders and every wallet's balance change before the round closes, and your payout follows the least you held at the round's random checks, so a buy just before a round earns nothing from it. {#if paid > 0n}This coin has paid its holders {zec(paid, 2)} ZEC over {coin.rewards.epochs} {coin.rewards.epochs === 1 ? 'round' : 'rounds'}.{/if} The quote is a read: nothing is sent.</p>
   {/if}

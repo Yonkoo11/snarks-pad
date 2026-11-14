@@ -4,6 +4,8 @@
   import { zec, short, ago } from '../lib/format'
   import { wallet, friendly } from '../lib/wallet.svelte'
   import { shieldedView } from '../lib/shielded.svelte'
+  import { readPlan, clearPlan } from '../lib/shieldedPlan'
+  import { noirInstalled, noirConnect, noirErrorText } from '../lib/noir'
   import WalletButton from '../components/WalletButton.svelte'
   import SealButton from '../components/room/SealButton.svelte'
   import EnvelopeScene from '../components/room/EnvelopeScene.svelte'
@@ -15,7 +17,10 @@
   let latestBatch = $state<Epoch | null>(null)
   $effect(() => { api.epochs().then((r) => (latestBatch = r.epochs.find((e) => e.shielded.count > 0 && e.shielded.zcashTxids.length > 0) ?? null), () => (latestBatch = null)) })
 
+  // A plan made on the launch page: its address fills the box once the matching Creator wallet is connected.
+  let plan = $state(readPlan())
   let zaddr = $state('')
+  $effect(() => { if (plan && zaddr === '' && wallet.address === plan.wallet) zaddr = plan.zcashAddress })
   let message = $state<string | null>(null)
   let busy = $state<string | null>(null)
   let err = $state<string | null>(null)
@@ -40,6 +45,19 @@
     void wallet.address
     err = null; justDone = false; message = null; known = null; maskedNow = null
   })
+
+  // Noir is a Zcash wallet, so it cannot sign for the Solana side; it can only hand over the Zcash address.
+  let noirHere = $state(false)
+  let noirNote = $state<string | null>(null)
+  $effect(() => { noirInstalled().then((v) => (noirHere = v), () => (noirHere = false)) })
+  async function fillFromNoir() {
+    noirNote = null
+    try {
+      const a = await noirConnect()
+      if (/^u1/.test(a.shielded)) { zaddr = a.shielded; noirNote = 'Filled in from Noir.' }
+      else noirNote = 'Noir did not give a unified address (u1…). Copy it from Noir\'s Receive screen instead.'
+    } catch (e) { noirNote = noirErrorText(e).text }
+  }
 
   const addr = $derived(zaddr.trim())
   const looksUnified = $derived(/^(u|utest|uregtest)1/.test(addr))
@@ -66,6 +84,7 @@
       maskedNow = short(addr, 4, 4) // the same first and last four characters the engine would show
       shieldedView.forget(); known = 'on'
       zaddr = ''; message = null; justDone = true
+      if (plan && plan.wallet === w) { clearPlan(); plan = null }
     } catch (e) {
       err = e instanceof ApiError ? OPTIN_ERRORS[e.code] ?? `The pad refused this (${e.code}).` : friendly(e)
     } finally { busy = null }
@@ -95,9 +114,9 @@
   <div class="top">
     <div class="intro">
       <h1 class="display">Get your rewards <em>shielded.</em></h1>
-      <p class="lede measure muted">By default your rewards arrive as Solana ZEC every 48 hours. Add your Zcash address and they arrive as native ZEC in your own shielded wallet instead, in one batch about once a week. Shielded from the public, not from the pad's operator: the lists below say exactly what.</p>
+      <p class="lede measure muted">By default your rewards arrive as Solana ZEC about once a day. Add your Zcash address and they arrive as native ZEC in your own shielded wallet instead, in one batch about once a week.</p>
       {#if latestBatch}
-        <p class="was muted">This runs: the last batch went out {ago(latestBatch.at)}, <span class="mono">{zec(latestBatch.shielded.totalZats)} ZEC</span> to {latestBatch.shielded.count} shielded {latestBatch.shielded.count === 1 ? 'address' : 'addresses'}. <a href="#/treasury">See it with its transaction.</a></p>
+        <p class="was muted">This runs: the last batch went out {ago(latestBatch.at)}, <span class="mono">{zec(latestBatch.shielded.totalZats)} ZEC</span> to {latestBatch.shielded.count} shielded {latestBatch.shielded.count === 1 ? 'address' : 'addresses'}. <a href="/treasury">See it with its transaction.</a></p>
       {/if}
     </div>
     <div class="draw"><Taped size="sm" /></div>
@@ -116,7 +135,7 @@
             <p class="muted">Waiting for the next weekly batch: <span class="mono">{zec(status.pendingZats, 6)} ZEC</span>. The pad never shows your full address again, not even to you.</p>
           {:else}
             <p class="muted">What is waiting for the next weekly batch is private too: the pad shows it only to you, after you sign.</p>
-            <button class="btn" type="button" onclick={reveal} disabled={shieldedView.busy}>{shieldedView.busy ? 'Waiting for your wallet…' : 'Show my settings'}</button>
+            <button class="btn" type="button" onclick={reveal} disabled={shieldedView.busy}>{shieldedView.busy ? 'Waiting for your wallet…' : 'Show my shielded address'}</button>
             <p class="small muted">One signature, no transaction, no fee. Your wallet shows the exact text first.</p>
           {/if}
           <button class="btn ghost" type="button" onclick={stop} disabled={!!busy}>{busy ?? 'Stop shielded delivery'}</button>
@@ -129,7 +148,7 @@
               <p class="muted">Shielded delivery is off for this wallet. Your rewards arrive as Solana ZEC until you set it up below.</p>
             {:else}
               <p class="muted">Already opted in with this wallet? Whether it did is private: the pad shows it only to you, after you sign.</p>
-              <button class="btn" type="button" onclick={reveal} disabled={shieldedView.busy}>{shieldedView.busy ? 'Waiting for your wallet…' : 'Show my settings'}</button>
+              <button class="btn" type="button" onclick={reveal} disabled={shieldedView.busy}>{shieldedView.busy ? 'Waiting for your wallet…' : 'Show my shielded address'}</button>
               <p class="small muted">One signature, no transaction, no fee. Your wallet shows the exact text first.</p>
             {/if}
           </div>
@@ -139,6 +158,7 @@
             <span class="n" aria-hidden="true">1</span>
             <div class="body">
               <p class="h3">Connect the Solana wallet that holds your coins</p>
+              <p class="small muted">This one signs the message. Noir is a Zcash wallet, so it comes in at step 2.</p>
               {#if wallet.address}
                 <p class="muted">Connected: <span class="mono">{short(wallet.address, 6, 6)}</span></p>
               {:else}
@@ -152,8 +172,13 @@
               <label class="field">
                 <span class="h3">Paste your Zcash unified address</span>
                 <textarea class="input mono addr" rows="3" spellcheck="false" autocomplete="off" placeholder="u1…" bind:value={zaddr} aria-invalid={!!hint} aria-describedby="addr-help"></textarea>
-                <small id="addr-help">Starts with u1. Your wallet's Receive screen shows it. Transparent (t) and older Sapling-only addresses are not accepted.</small>
+                <small id="addr-help">Starts with u1. Your wallet's Receive screen shows it. It may show a new one each time you open it; any of them works, they are all yours. Transparent (t) and older Sapling-only addresses are not accepted.</small>
+                <small>No Zcash wallet yet? Install <a href="https://zodl.com" target="_blank" rel="noopener noreferrer">Zodl</a> on your phone, or any wallet marked Ironwood Ready in <a href="https://zechub.wiki/wallets" target="_blank" rel="noopener noreferrer">ZecHub's wallet list</a>. Older wallets such as YWallet cannot see these payments.</small>
               </label>
+              {#if noirHere}
+                <button class="btn" type="button" onclick={fillFromNoir}>Use my Noir wallet address</button>
+                {#if noirNote}<p class="small muted">{noirNote}</p>{/if}
+              {/if}
               {#if hint}<p class="error">{hint}</p>{/if}
             </div>
           </li>
@@ -199,8 +224,9 @@
         <h2 class="h3" id="covers-h">What this covers</h2>
         <ul>
           <li><strong>Only coins launched on SNARKS pad.</strong></li>
-          <li><strong>Rounds run every 48 hours; the shielded share goes out about once a week</strong> in one shielded Zcash transaction. Your share goes out once it reaches <span class="mono">0.001 ZEC</span>; nothing is lost while it waits. Every payout is on the <a href="#/treasury">Payouts page</a>.</li>
-          <li><strong>Tested with Zodl 3.8.0 or newer.</strong> Other Zcash wallets should work if they show a unified address starting <span class="mono">u1</span>.</li>
+          <li><strong>Rounds run about once a day; the shielded share goes out about once a week</strong> in one shielded Zcash transaction. Your share goes out once it reaches <span class="mono">0.001 ZEC</span>; nothing is lost while it waits. Every payout is on the <a href="/treasury">Payouts page</a>.</li>
+          <li><strong>Tested with Zodl 3.8.0 or newer.</strong> Other wallets marked Ironwood Ready in <a href="https://zechub.wiki/wallets" target="_blank" rel="noopener noreferrer">ZecHub's list</a> should work too.</li>
+          <li><strong>Every payment carries a receipt.</strong> Its memo reads <span class="mono">SNARKS pad reward, epoch</span> and the round. Paste it under Check a shielded note on this page to confirm the pad sent it.</li>
           <li><strong>Stop any time</strong> with one more signature on this page. Your rewards then go back to your Solana wallet.</li>
         </ul>
       </section>

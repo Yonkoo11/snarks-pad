@@ -73,7 +73,14 @@ export function recordedExcludedOwners(): Set<string> {
   const keeper = db.getMeta(KEEPER_PUBKEY_META);
   const members: string[] = JSON.parse(db.getMeta(SQUADS_MEMBERS_META) ?? "[]");
   const claimers = [...db.listDbcConfigs().map((c) => c.feeClaimer), ...members].map((k) => new PublicKey(k));
-  return getExcludedOwners(keeper ? new PublicKey(keeper) : null, claimers);
+  const set = getExcludedOwners(keeper ? new PublicKey(keeper) : null, claimers);
+  for (const w of extraExcludedOwners()) set.add(w);
+  return set;
+}
+
+/** One-off exclusions for a single run, from PAD_EXCLUDE_OWNERS (comma-separated wallets). Given on the command line, never in the server env. A malformed entry throws so a typo cannot silently pay a wallet. */
+export function extraExcludedOwners(raw: string | undefined = process.env.PAD_EXCLUDE_OWNERS): string[] {
+  return (raw ?? "").split(",").map((w) => w.trim()).filter(Boolean).map((w) => new PublicKey(w).toBase58());
 }
 
 export function isNormalWallet(owner: string): boolean {

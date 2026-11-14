@@ -15,8 +15,8 @@ const key = () => Keypair.generate().publicKey.toBase58();
 const post = (path: string, body: unknown, ip: string | null = "203.0.113.70") => handleRequest(new Request(`${B}${path}`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }), { ip });
 
 describe("decision 3: a creator wallet is refused where the tier has no creator share", () => {
-  test("the 1% tier (the default and mainnet's only one) with another wallet named: 400 creator_wallet_no_share, before any chain read", async () => {
-    const r = await post("/coins/launch-tx", { creator: key(), name: "Named", symbol: "NMD", description: "", imageUrl: "", creatorWallet: key() });
+  test("a tier with a 0% creator share (the 1% tier with the creator share typed as 0) and another wallet named: 400 creator_wallet_no_share, before any chain read (the 1% tier default has had a 20%-of-fee creator share since 2026-10-28)", async () => {
+    const r = await post("/coins/launch-tx", { creator: key(), name: "Named", symbol: "NMD", description: "", imageUrl: "", creatorWallet: key(), creatorPct: 0, customConfigId: key() });
     expect(r.status).toBe(400);
     expect(await r.json()).toEqual({ error: "creator_wallet_no_share", field: "creatorWallet" });
   });

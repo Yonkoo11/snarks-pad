@@ -21,7 +21,17 @@
 // Each request that leaves the process is counted per method, calls and failures, for the plan's credit budget (src/rpcUsage.ts, flushed hourly by src/rpcBudget.ts);
 // a call the guard refuses before it leaves (breaker open, no pacing turn) is not counted: it cost nothing.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { makeRpcUsage, type RpcUsage } from "./rpcUsage";
+
+const priorityLane = new AsyncLocalStorage<true>();
+
+/** Runs `fn` so every RPC call it makes (a launch or trade transaction a person is waiting on) goes through the guard's own pacing lane and past an open
+ * breaker: background reads (reconcile, trades, pot) can no longer take its turns or shut it out (2026-10-28: launches failed as `paced` / chain_unavailable
+ * while loops held the shared queue). */
+export function asPriority<T>(fn: () => Promise<T>): Promise<T> {
+  return priorityLane.run(true, fn);
+}
 
 export type ChainFailure = "rate_limited" | "http_error" | "timeout" | "network" | "breaker_open" | "paced";
 
@@ -61,6 +71,8 @@ export interface RpcGuardOptions {
   maxPerSecond?: number;
   /** Most getProgramAccounts calls started per second, 0 or unset for no cap. */
   scanMaxPerSecond?: number;
+  /** Most calls per second of the priority lane (asPriority), on top of maxPerSecond; 0 or unset for no cap. */
+  priorityMaxPerSecond?: number;
   /** Resolves after `ms`; replaced in tests. */
   sleep?: (ms: number) => Promise<void>;
   /** Counts each request that leaves the process, by method (calls and failures); none when unset. */
@@ -141,6 +153,7 @@ export function makeRpcGuard(base: FetchLike, opts: RpcGuardOptions): RpcGuard {
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const paceCalls = makePacer(opts.maxPerSecond, opts.now, sleep);
   const paceScans = makePacer(opts.scanMaxPerSecond, opts.now, sleep);
+  const pacePriority = makePacer(opts.priorityMaxPerSecond, opts.now, sleep);
 
   const breakerOpen = () => new ChainUnavailableError("breaker_open", `${failures} failures in a row; the next probe is at most ${opts.openMs / 1000} s away`);
 
@@ -179,7 +192,25 @@ export function makeRpcGuard(base: FetchLike, opts: RpcGuardOptions): RpcGuard {
     return method && SENDS.has(method) ? opts.sendTimeoutMs : opts.timeoutMs;
   }
 
+  /** A call a person waits on: its own pacing lane, an open breaker does not stop it, and its failures do not count toward the breaker. */
+  async function prioritised(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    const method = methodOf(init);
+    const timeoutMs = timeoutFor(method);
+    await pacePriority(timeoutMs);
+    let answered = false;
+    try {
+      const res = await attempt(base, input, init, timeoutMs);
+      answered = true;
+      return res;
+    } catch (err) {
+      throw err instanceof ChainUnavailableError ? err : new ChainUnavailableError("network", messageOf(err));
+    } finally {
+      opts.usage?.record(method ?? "unknown", !answered);
+    }
+  }
+
   async function guarded(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    if (priorityLane.getStore()) return prioritised(input, init);
     const probe = admit(); // a call that finds the breaker open does not wait for a turn it will not use
     const method = methodOf(init);
     const timeoutMs = timeoutFor(method);
@@ -228,6 +259,7 @@ export const rpcGuard = makeRpcGuard(fetch, {
   log: (line) => console.error(line),
   maxPerSecond: envNumber("PAD_RPC_MAX_PER_SECOND", 0),
   scanMaxPerSecond: envNumber("PAD_RPC_SCAN_MAX_PER_SECOND", 0),
+  priorityMaxPerSecond: envNumber("PAD_RPC_PRIORITY_MAX_PER_SECOND", 3),
   usage: rpcUsage,
 });
 

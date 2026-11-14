@@ -96,7 +96,7 @@ describe("buildPot", () => {
   const next = "2026-10-06T00:00:00.000Z";
 
   test("adds the curve's and the graduated pool's accrued fee and splits it the way an epoch splits what it claims (team floor, holders the rest)", () => {
-    const p = buildPot({ curve: 600_001n, pool: 400_002n, readAtMs: Date.parse("2026-10-04T12:00:00.000Z") }, next, null);
+    const p = buildPot({ curve: 600_001n, pool: 400_002n, readAtMs: Date.parse("2026-10-04T12:00:00.000Z") }, 100, next, null, 0); // a coin on the first 1% setup, creator 0
     const { holders, team } = splitClaim(1_000_003n, config.epoch.team.shareBps);
     expect([p.accruedZats, p.holdersZats, p.teamZats]).toEqual(["1000003", holders.toString(), team.toString()]);
     expect(BigInt(p.holdersZats) + BigInt(p.teamZats)).toBe(1_000_003n);
@@ -106,16 +106,16 @@ describe("buildPot", () => {
   });
 
   test("nothing accrued is zeros; u64-sized fees are exact", () => {
-    expect(buildPot({ curve: 0n, pool: 0n, readAtMs: 0 }, null, null)).toMatchObject({ accruedZats: "0", holdersZats: "0", teamZats: "0", nextPayoutAt: null });
+    expect(buildPot({ curve: 0n, pool: 0n, readAtMs: 0 }, 100, null, null)).toMatchObject({ accruedZats: "0", holdersZats: "0", teamZats: "0", nextPayoutAt: null });
     const big = 2n ** 63n;
-    const p = buildPot({ curve: big, pool: big - 1n, readAtMs: 0 }, null, null);
+    const p = buildPot({ curve: big, pool: big - 1n, readAtMs: 0 }, 100, null, null);
     expect(p.accruedZats).toBe((2n * big - 1n).toString());
     expect(BigInt(p.holdersZats) + BigInt(p.teamZats)).toBe(2n * big - 1n);
   });
 
   test("carries the last payout through unchanged", () => {
     const last = { epochId: "epoch-1", at: "2026-10-03T00:00:00.000Z", totalZats: "10", shieldedZats: "4" };
-    expect(buildPot({ curve: 1n, pool: 0n, readAtMs: 0 }, null, last).lastPayout).toEqual(last);
+    expect(buildPot({ curve: 1n, pool: 0n, readAtMs: 0 }, 100, null, last).lastPayout).toEqual(last);
   });
 });
 

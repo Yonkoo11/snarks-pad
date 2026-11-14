@@ -1,0 +1,5 @@
+limit run N=500 payments over 100 wallets, URI 127225 chars
+pay exit code 0, wall time 157.87 s
+txid: c37919f69f312d5a91ac3eef17ffc9223a6559e564b811609c92543ffe02bcbc
+mined height 127, size 1584013 bytes, orchard actions 501, valueBalanceZat (fee) 2505000
+wallets whose received total in c37919f69f312d5a91ac3eef17ffc9223a6559e564b811609c92543ffe02bcbc matches exactly: 100 / 100

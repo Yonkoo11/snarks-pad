@@ -1,4 +1,4 @@
-// Referral links: #/coin/<mint>?ref=<wallet>. Meteora pays the referrer 4% of the pool fee out of its own 20% share
+// Referral links: /coin/<mint>?ref=<wallet>. Meteora pays the referrer 4% of the pool fee out of its own 20% share
 // (host fee, DBC state/config.rs); the trader, the holders and the pad pay nothing extra. The referrer is remembered
 // in this browser so it survives a page change; storage can be blocked, so every access is guarded.
 import bs58 from 'bs58'
@@ -31,5 +31,5 @@ export function referrer(): string | null {
 }
 
 export function referralLink(mint: string, wallet: string): string {
-  return `${location.origin}${location.pathname}#/coin/${mint}?ref=${wallet}`
+  return `${location.origin}/coin/${mint}?ref=${wallet}`
 }

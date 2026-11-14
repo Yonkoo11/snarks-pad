@@ -1,0 +1,67 @@
+{
+  "probe": "D-3 devnet configs",
+  "cluster": "devnet",
+  "createdOn": "2026-10-05",
+  "createdWith": "ops/svc-run.sh bun scripts/config-create.ts --multisig <pad multisig> --tier <bps> --i-understand-this-creates-a-permanent-config (instance snarks, dbc/reviewed.ts window: cliff 990000000, 5 periods of 1 s, enable_first_swap_with_min_fee on)",
+  "multisig": "3uCTCpiuqSXMCKVGR1Lfo6ZhZhB3vJ4JeEwQSo4yPqkK",
+  "claimer": "2BtiwTz7MQR6NfTgg1um2w1FqFHkbdtEPGydb1ukM7Qz",
+  "readBack": "each config was read back from the chain with the full-field check (config.ts checkFees, every scheduler field and the first-swap flag): 0 mismatches, five of five",
+  "configs": [
+    {
+      "tier": 100,
+      "id": "2CyVQcNrZDcWccaXKc5mSYqQT2vj7XwYX14J6vW16BNF",
+      "createSig": "63vSgx6g3cyJEYD6x7Gq5cvkVLWpd95eJHJw5EJpHHBeeVSHBN5QSBhDTFgAmvLgugUy1jFthVM8MrBG8uDhQi1k",
+      "slot": 507625172,
+      "cliffFeeNumerator": "990000000",
+      "numberOfPeriod": 5,
+      "periodFrequency": "1",
+      "reductionFactor": "196000000",
+      "feeAfterWindowNumerator": "10000000"
+    },
+    {
+      "tier": 200,
+      "id": "HFFkhEeDeZzCgDB5zQwJe4c8sJoHFysjf43PTpRTjnT2",
+      "createSig": "5JUn1UyYuKK2dzy9EuoLeGhrgHV8oXJ6qGR9LYscdYntHNtMy8Anhn4JuT38e3yFxfz9ezoN7sqTeCN8A1CQD26K",
+      "slot": 507625251,
+      "cliffFeeNumerator": "990000000",
+      "numberOfPeriod": 5,
+      "periodFrequency": "1",
+      "reductionFactor": "194000000",
+      "feeAfterWindowNumerator": "20000000"
+    },
+    {
+      "tier": 400,
+      "id": "6HzBKFjovEtoVQRXbujk1wJosCGsm8FHQcqJgcWKNZqt",
+      "createSig": "3NiYNjr1TgJzbwhwsxeARwVRALASyua1xxh8Xp8PdbcdfBgoeSdmrGUMYGM68Vpf22P4nudKsC1pt3ph1njFCPXK",
+      "slot": 507625260,
+      "cliffFeeNumerator": "990000000",
+      "numberOfPeriod": 5,
+      "periodFrequency": "1",
+      "reductionFactor": "190000000",
+      "feeAfterWindowNumerator": "40000000"
+    },
+    {
+      "tier": 600,
+      "id": "AEYwWGNF6VsTW52GYuxg5HWeJBAcgKwdx9vSXqTuJFJX",
+      "createSig": "4xzzrksZEyzWLzaXgFtqowvZwe1kECBhwd4ss6mvsLsgcM2gLyYjPrcKNmEijbiCRYM1XdThzF6QHrVYr5GVJuZr",
+      "slot": 507625270,
+      "cliffFeeNumerator": "990000000",
+      "numberOfPeriod": 5,
+      "periodFrequency": "1",
+      "reductionFactor": "186000000",
+      "feeAfterWindowNumerator": "60000000"
+    },
+    {
+      "tier": 1000,
+      "id": "76xVZTKVkiz6vy1Fo7CLbQoGA99FWW4heG4ypeG2tVpJ",
+      "createSig": "2AsWtwYHYyYxGN5uvjRGg2ZdRiv7B2LzwtUvmyzRaVhu88Ewt4Gp6omfKDKrCqsC9sseUCdPdMtPZKu5ZyeKCkcH",
+      "slot": 507625280,
+      "cliffFeeNumerator": "990000000",
+      "numberOfPeriod": 5,
+      "periodFrequency": "1",
+      "reductionFactor": "178000000",
+      "feeAfterWindowNumerator": "100000000"
+    }
+  ],
+  "note": "The creation signatures are the oldest signatures of each config account on devnet (getSignaturesForAddress, 1 signature each). The configs the pad used before this (flat fee, no window) stay on chain unused; their ids are in the retired list of probe/FINDINGS.md D-3."
+}

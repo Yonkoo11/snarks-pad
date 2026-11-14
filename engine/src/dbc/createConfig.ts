@@ -98,7 +98,7 @@ async function existingConfigProblems(vault: PublicKey, tierBps: number): Promis
     const pinned = await checkConfigOnChain(dbc.configId, vault, tierBps);
     if (pinned.ok) problems.push(`DBC_CONFIG_ID is set (${dbc.configId.toBase58()}) and meets the current spec: a config is already pinned`);
   }
-  for (const row of db.listDbcConfigs().filter((r) => tierOfRow(r) === tierBps)) {
+  for (const row of db.listDbcConfigs().filter((r) => !r.custom && tierOfRow(r) === tierBps)) {
     if ((await checkConfigOnChain(new PublicKey(row.configId), new PublicKey(row.feeClaimer), tierBps)).ok) {
       problems.push(`a config that meets the current spec is already recorded: ${row.configId} (fee claimer ${row.feeClaimer}${label})`);
     }
@@ -149,7 +149,10 @@ const curveFee = (tierBps: number): number => (tierBps === DEFAULT_TIER_BPS ? db
 
 /** What the tier means in plain numbers: shown with the dry run so the owner reads who gets what before anything is signed. */
 function tierLines(tierBps: number): string[] {
-  if (tierBps === DEFAULT_TIER_BPS) return windowLines(tierBps);
+  if (tierBps === DEFAULT_TIER_BPS) {
+    const sh = tierShares(tierBps);
+    return [...windowLines(tierBps), `Creator share ${requireTier(tierBps).creatorFeePercentage}% of what Meteora leaves (the first 1% setup had 0): shares of the fee in bps ${JSON.stringify(sh)}. Coins already on the old setup keep creator 0.`];
+  }
   const t = requireTier(tierBps);
   const s = tradeSplit(10_000_000_000n, tierBps); // a 100-ZEC trade after the window, in zats
   const zec = (z: bigint) => (Number(z) / 1e8).toFixed(3);

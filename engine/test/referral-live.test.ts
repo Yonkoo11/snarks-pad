@@ -2,6 +2,7 @@
 // share: the program takes HOST_FEE_PERCENT (20%) of the protocol part (20% of the pool fee), so 4% of the pool fee,
 // and computes the partner part before the referral is applied. The proof here: the same trade with and without a
 // referral accrues the SAME partner fee, and the referrer's ZEC account receives exactly the referral amount.
+import { reviewedTier } from "../src/dbc/reviewed";
 import { describe, expect, test } from "bun:test";
 import { Keypair, PublicKey, VersionedTransaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, getAccount, getAssociatedTokenAddressSync, getOrCreateAssociatedTokenAccount, mintTo } from "@solana/spl-token";
@@ -86,7 +87,7 @@ describe.if(await validatorUp())("referral (real DBC and DAMM v2 programs, local
 
     expect(plain.quote.feeZec).toBe("100000"); // the WHOLE 1% pool fee on 10,000,000
     expect(withRef.quote.feeZec).toBe("100000"); // the quote still reports the whole pool fee
-    expect(partnerPlain).toBe(80_000n); // 80% of it
+    expect(partnerPlain).toBe(60_000n); // 60% of it: Meteora 20%, creator 20% on the 1% tier (9ed57a6)
     expect(partnerRef).toBe(partnerPlain); // OUR fee does not move
     // protocol = 20% of 100,000 = 20,000; the host (referral) gets 20% of that = 4,000, out of Meteora's 20,000.
     expect((await zecOf(referrer.publicKey)) - refBefore).toBe(4_000n);
@@ -103,7 +104,8 @@ describe.if(await validatorUp())("referral (real DBC and DAMM v2 programs, local
     await send(sell.txBase64, creator);
     const fee = BigInt(sell.quote.feeZec);
     const protocol = (fee * 20n) / 100n;
-    expect((await accrued(coin.poolId!)) - before).toBe(fee - protocol); // partner: untouched by the referral
+    const partnerOnly = fee - protocol - ((fee - protocol) * BigInt(reviewedTier(100)!.creatorFeePercentage)) / 100n; // the creator's cut comes off first (9ed57a6)
+    expect((await accrued(coin.poolId!)) - before).toBe(partnerOnly); // partner: untouched by the referral
     expect((await zecOf(referrer.publicKey)) - refBefore).toBe((protocol * 20n) / 100n);
   }, 180_000);
 

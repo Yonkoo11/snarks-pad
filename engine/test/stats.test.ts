@@ -2,7 +2,7 @@
 // rail, and how many wallets opted in. Database and cache only (no chain read, so these run without a validator), and
 // aggregates only. The database file is shared with other test files, so every number is checked either on mints of this
 // file's own or against GET /api/epochs, which sums the same rows.
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Keypair } from "@solana/web3.js";
 import { clearStatsCache, handleRequest, statsView, totalPaidToHolders } from "../src/api";
 import * as db from "../src/db";
@@ -39,6 +39,12 @@ async function get(path: string): Promise<{ status: number; text: string; body: 
 }
 
 beforeEach(() => clearStatsCache());
+// The epochs above are status "ok" with unsent payout rows; left in the shared test database they make the keeper
+// scheduler see unfinished work (findResumableSentEpoch) and answer "resume" instead of "idle" in scheduler.test.ts.
+afterAll(() => {
+  db.getDb().query("DELETE FROM payouts WHERE epochId LIKE 'epoch-stats-%'").run();
+  db.getDb().query("DELETE FROM epochs WHERE id LIKE 'epoch-stats-%'").run();
+});
 
 describe("coins, graduated and volume", () => {
   test("a launched coin counts; a coin that is only pending does not; graduated means the pad recorded the move to DAMM v2", () => {

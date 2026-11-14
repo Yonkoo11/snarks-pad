@@ -355,7 +355,9 @@ export class Near1ClickAdapter implements SwapAdapter {
 
   private async settleFromTreasury(row: db.Near1ClickSwapRow, body: StatusResponse): Promise<SwapSettlement> {
     const d = this.deps();
-    const txids = (body.swapDetails?.destinationChainTxHashes ?? []).map((t) => t.hash).filter((h) => /^[0-9a-f]{64}$/.test(h));
+    // De-dup: one delivery txid credits one amount. A hostile/buggy status that lists the same txid twice
+    // must not be summed twice by the per-txid treasury receipt (which would inflate the credited amount).
+    const txids = [...new Set((body.swapDetails?.destinationChainTxHashes ?? []).map((t) => t.hash).filter((h) => /^[0-9a-f]{64}$/.test(h)))];
     if (txids.length === 0) return pending("1Click reports SUCCESS without a Zcash txid yet");
     const reused = txids.map((t) => db.findNear1ClickSwapByDestinationTxid(t, row.key)).find((k) => k);
     if (reused) return pending(`the delivery tx is already the settlement of swap ${reused}: not counting it twice, needs a human`);
@@ -370,6 +372,19 @@ export class Near1ClickAdapter implements SwapAdapter {
       return pending(`delivered ${receipt.zats} zats, ${receipt.confirmations}/${d.limits.treasuryMinConfirmations} confirmations, spendable ${receipt.spendableZats}`);
     }
     if (receipt.zats === 0n || receipt.zats > BigInt(row.amountInZats)) return pending(`treasury received ${receipt.zats} zats for a ${row.amountInZats} deposit: not accepting it, needs a human`);
+    // audit M2: the loss cap was checked when the quote was accepted (checkQuote), but a SUCCESS can still deliver far below
+    // that floor. Re-derive the same floor the quote had to clear -- the deposit, less the withdraw fee the pad knows, less
+    // maxLossBps of the deposit -- and hold (never settle) a delivery under it: the shortfall would otherwise be taken from
+    // the team reserve and repriced onto holders. Recomputed from the stored deposit so no schema change is needed; the pad
+    // owns both inputs, and a later config change only ever makes this stricter or matches the sign-time floor.
+    const amountIn = BigInt(row.amountInZats);
+    const lossFloor = amountIn - config.epoch.team.withdrawFeeZats - (amountIn * BigInt(d.limits.maxLossBps)) / 10_000n;
+    if (receipt.zats < lossFloor) return pending(`treasury received ${receipt.zats} zats for a ${row.amountInZats} deposit, below the accepted loss floor ${lossFloor} (${d.limits.maxLossBps} bps + ${config.epoch.team.withdrawFeeZats} zats withdraw fee): not settling, needs a human`);
+    // Re-check reuse right before the settle write (the check at the top of this method is stale after the `await` above):
+    // another swap may have claimed this delivery while we awaited the treasury read. DB writes here are synchronous and
+    // single-connection, so a re-check immediately before the advance closes the window: the second swap sees the first's row.
+    const reusedNow = txids.map((t) => db.findNear1ClickSwapByDestinationTxid(t, row.key)).find((k) => k);
+    if (reusedNow) return pending(`the delivery tx is already the settlement of swap ${reusedNow}: not counting it twice, needs a human`);
     db.advanceNear1ClickPhase(row.key, ["deposited"], "settled", { amountOutZats: receipt.zats.toString(), destinationTxids: txids });
     return { status: "settled", amountOutZats: receipt.zats };
   }

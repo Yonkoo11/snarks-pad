@@ -5,7 +5,7 @@
 //  - what the program accrues for Meteora, the creator and the pad on real buys and sells equals src/dbc/tiers.ts to the zat
 //    (that is the check that creator_trading_fee_percentage > 0 behaves as the source says: research Unverified item 1);
 //  - the creator claims their share with their own signature; nobody else can, through our API or straight at the program;
-//  - the pad's claim for a tier coin is exactly the partner part, and the 12.5/87.5 policy is applied to that.
+//  - the pad's claim for a tier coin is exactly the partner part, and the 31.25/68.75 policy is applied to that.
 import { afterAll, describe, expect, test } from "bun:test";
 import { Keypair, PublicKey, VersionedTransaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, getAccount, getAssociatedTokenAddressSync } from "@solana/spl-token";
@@ -161,7 +161,7 @@ describe.if(live)("fee tiers on the real DBC program (local validator, mainnet b
     expect((await poolFees(coin.poolId!)).creator).toBe(0n);
     await expect(buildCreatorClaimTx(coin.mint, creator.publicKey.toBase58())).rejects.toMatchObject({ code: "nothing_to_claim" });
 
-    // 5) the pad claims exactly the partner part; holders/team 12.5/87.5 of THAT, whatever the tier
+    // 5) the pad claims exactly the partner part; holders/team 31.25/68.75 of THAT, whatever the tier
     const epoch = `epoch-tier-${crypto.randomUUID()}`;
     const claimed = await claimCoinFees(epoch, coin, loadFeeClaimer());
     expect(claimed).toBe(totals.partner);
@@ -208,7 +208,8 @@ describe.if(live)("fee tiers on the real DBC program (local validator, mainnet b
     await send(own.txBase64, victim);
   }, 180_000);
 
-  test("the 1% tier (SNARKS) has no creator share: even its creator gets no_creator_fee, and the pad claims all 80%", async () => {
+  test("the 1% tier gives its creator 20% of the whole fee since 9ed57a6: the creator can claim it, and the pad claims the other 60%", async () => {
+    // Before 9ed57a6 this tier had no creator share (no_creator_fee, pad 80%). Legacy 1% coins keep that; a coin launched on today's 1% config does not.
     const creator = Keypair.generate();
     await fundTestWallet(creator.publicKey, 2, keeper);
     const defaultCfg = await requireDbcConfig().catch(async () => createDbcConfig(claimer, 100).then((r) => (made.configIds.push(r.configId), r)));
@@ -219,10 +220,11 @@ describe.if(live)("fee tiers on the real DBC program (local validator, mainnet b
     made.mints.push(l.mint);
     const coin = db.getCoin(l.mint)!;
     expect(coin.feeBps).toBe(100);
-    await expect(buildCreatorClaimTx(l.mint, creator.publicKey.toBase58())).rejects.toMatchObject({ code: "no_creator_fee" });
+    const model = splitSwapFee(100_000_000n, 10_000_000n, REVIEWED_TIERS[100]!.creatorFeePercentage); // the 1% on 100,000,000: Meteora 20%, creator 20%, pad 60%
     const f = await poolFees(coin.poolId!);
-    expect(f.creator).toBe(0n);
-    expect(f.partner).toBe(800_000n); // 1% of 1 ZEC = 1,000,000; Meteora 20%
+    expect([f.creator, f.partner]).toEqual([model.creator, model.partner]);
+    expect(model.creator).toBe(200_000n);
+    expect(BigInt((await buildCreatorClaimTx(l.mint, creator.publicKey.toBase58())).claimableZats)).toBe(model.creator);
   }, 120_000);
 
   test("a tier launch is refused for a fee not on the menu, a tier with no config, and a recorded config whose fee claimer is not the pad's", async () => {

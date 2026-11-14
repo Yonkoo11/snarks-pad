@@ -25,6 +25,9 @@ export function mainnetStartupProblems(role: "keeper" | "api", mode: PadMode, en
   if (role === "api" && !env.LAUNCHPAD_SIGNER_PATH?.trim()) {
     out.warnings.push("LAUNCHPAD_SIGNER_PATH is not set: launches are built without the pad's launch signer, so trading terminals cannot attribute them to the pad (ops/keys-setup.sh <instance> signer, ops/DEPLOY.md 16).");
   }
+  if (role === "api" && !env.LAUNCH_LUT?.trim()) {
+    out.warnings.push("LAUNCH_LUT is not set: launches are built without the instance's lookup table, so a launch with a first buy leaves Phantom no room for its checks and it shows its 'malicious dApp' warning (bun run lut:create, ops/DEPLOY.md).");
+  }
   return out;
 }
 

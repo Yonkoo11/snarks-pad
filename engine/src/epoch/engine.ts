@@ -24,20 +24,24 @@ import { PublicKey } from "@solana/web3.js";
 import { config } from "../config";
 import * as db from "../db";
 import type { EpochRow } from "../db";
-import { ClaimPending, claimCoinFees } from "../dbc/claim";
+import { ClaimPending, claimCoinFees, dueClaimItems, type FeeClaimer, type RoundItem } from "../dbc/claim";
 import { claimerFor, feeClaimerAddressOf } from "../dbc/claimers";
 import { reconcileMigration } from "../dbc/migrate";
 import { ensureDbcConfig } from "../dbc/setup";
-import { recordedExcludedOwners, type Holder } from "../holders";
-import { minimumBalanceHolders, readCurrentHolders } from "./snapshots";
+import { KEEPER_PUBKEY_META, recordedExcludedOwners, type Holder } from "../holders";
+import { loadKeeperKeypair } from "../keeper";
+import { minimumBalanceHolders, readCurrentHolders, rewardWeights } from "./snapshots";
 import { chainIsolationDeps, isolationProblems, stuckReason, type IsolationDeps } from "./stuck";
 import { PayoutsPaused, assertNotPaused, haltReason } from "../pause";
 import { proRataSplit, applyDustFloor, applyShieldedPolicy, type Share } from "./math";
 import { buildSnapshot, serializeSnapshot, snapshotSha256 } from "./snapshotFile";
 import { ensureSnapshotMemo } from "./snapshotMemo";
-import { deliveryReserve, settleDelivery, settleWithoutSwap, splitClaim, zcashFeeEstimate, type Settlement } from "./split";
+import { coinCreatorPct, coinTier } from "../dbc/read";
+import { teamShareOfClaimBps } from "../dbc/tiers";
+import { deliveryReserve, settleDelivery, settleWithoutSwap, splitClaim, teamShieldedTranche, zcashFeeEstimate, type Settlement } from "./split";
 import { applyAccountPolicy, sendSolanaZecPayouts, type SkippedRecipient } from "./solanaPayout";
 import { sendZcashPayouts } from "./zcashPayout";
+import { checkZcashAddress } from "../zcash/address";
 import { redactZcashAddresses, rewardMemo } from "../zcash/devtool";
 import { isSignatureLanded, resolvePendingTx } from "../solana";
 import { isChainUnavailable } from "../rpcGuard";
@@ -65,15 +69,53 @@ export interface ClaimDeps {
   currentHolders: (mint: string) => Promise<Holder[]>;
   /** Makes sure the pad's DBC config is recorded and matches the chain before any claim; default ensureDbcConfig. A test without a chain passes a no-op. */
   ensureConfig?: () => Promise<unknown>;
+  /** Records this coin's never-paid owners (the keeper's pubkey, and a Squads vault's members) into the DB BEFORE the weight freeze, so the very first epoch excludes them (audit M3). Default resolves the on-chain claimer; a test without a chain passes a no-op. */
+  recordExclusions?: (coin: db.CoinRow) => Promise<void>;
+  /**
+   * A claimer that proposes a whole round at once (PAD_CLAIM_BATCH: one Squads batch, one owner approval) gets every admitted
+   * coin's due claims here, AFTER the gates froze their weights and BEFORE any coin is paid. A throw leaves the round for the
+   * next run without recording any coin. Default: group the coins by claimer and call each claimer's prepareRound. A test passes none.
+   */
+  prepareRound?: (epochId: string, coins: db.CoinRow[]) => Promise<void>;
+  /** After the coins were paid: close what the round left on chain (a batch's accounts, rent back to the keeper). Default: each claimer's finishRound. */
+  finishRound?: (epochId: string, coins: db.CoinRow[]) => Promise<void>;
 }
 
 const chainClaimDeps: ClaimDeps = {
   async claimCoin(epochId, listed) {
-    const claimer = await claimerFor(feeClaimerAddressOf(listed)); // records a Squads multisig's members for the exclusion below
+    const claimer = await claimerFor(feeClaimerAddressOf(listed));
     const coin = await reconcileMigration(listed, claimer.publicKey);
     return claimCoinFees(epochId, coin, claimer);
   },
   currentHolders: readCurrentHolders,
+  async recordExclusions(listed) {
+    // A keeper-side setup script normally records keeper_pubkey, but if it is missing, the loaded keeper
+    // key's pubkey is the authority here. Resolving the claimer records a Squads vault's members as a side
+    // effect (dbc/squads.ts), so recordedExcludedOwners() is fresh at the freeze below rather than one epoch late.
+    if (db.getMeta(KEEPER_PUBKEY_META) === null) db.setMeta(KEEPER_PUBKEY_META, loadKeeperKeypair().publicKey.toBase58());
+    await claimerFor(feeClaimerAddressOf(listed));
+  },
+  async prepareRound(epochId, coins) {
+    const groups = new Map<string, { claimer: FeeClaimer; items: RoundItem[] }>();
+    for (const listed of coins) {
+      const claimer = await claimerFor(feeClaimerAddressOf(listed));
+      if (!claimer.prepareRound) continue; // the per-claim path needs no round
+      const group = groups.get(claimer.publicKey.toBase58()) ?? { claimer, items: [] };
+      const coin = await reconcileMigration(listed, claimer.publicKey); // migrate first, so a full curve's DAMM position and surplus are in this round
+      group.items.push(...(await dueClaimItems(epochId, coin, claimer)));
+      groups.set(claimer.publicKey.toBase58(), group);
+    }
+    for (const { claimer, items } of groups.values()) await claimer.prepareRound!(epochId, items);
+  },
+  async finishRound(epochId, coins) {
+    const seen = new Set<string>();
+    for (const listed of coins) {
+      const claimer = await claimerFor(feeClaimerAddressOf(listed));
+      if (!claimer.finishRound || seen.has(claimer.publicKey.toBase58())) continue;
+      seen.add(claimer.publicKey.toBase58());
+      await claimer.finishRound(epochId);
+    }
+  },
 };
 
 /**
@@ -84,8 +126,8 @@ const chainClaimDeps: ClaimDeps = {
  * rather than aborting the whole epoch after other coins already claimed.
  * What a coin "claimed" is the ZEC that landed in the keeper's account, read
  * from its own claim transactions (src/dbc/claim.ts), so attribution is exact
- * per coin. Each coin's shares are weighted by the least balance a holder showed across the
- * window's random samples plus one taken now (audit O-1, src/epoch/snapshots.ts); a coin whose window
+ * per coin. Each coin's shares are weighted by a holder's balance now, at the payout (owner policy
+ * 2026-10-14, src/epoch/snapshots.ts); a coin whose window
  * has too few samples is not claimed this epoch.
  */
 export async function claimRemainingCoins(epochId: string, deps: ClaimDeps = chainClaimDeps): Promise<void> {
@@ -94,10 +136,60 @@ export async function claimRemainingCoins(epochId: string, deps: ClaimDeps = cha
   const coins = db.listCoins().filter((c) => c.status === "launched" && !alreadyDone.has(c.mint));
   const epoch = db.getEpoch(epochId)!;
   const windowStart = claimWindowStart(epoch.at);
+  const samplesOf = (c: db.CoinRow) => db.listHolderSamples(c.mint, windowStart, epoch.at);
+  // Pass 1: every coin's gates (enough samples, an eligible holder, weights frozen) before anything of this round is on chain.
+  const admitted: db.CoinRow[] = [];
   for (const listed of coins) {
     assertLockHeld(); // fencing (audit S2-02): never start a claim after another run took the lock over
-    await claimOneCoin(epochId, listed, db.listHolderSamples(listed.mint, windowStart, epoch.at), deps);
+    if (await admitCoin(epochId, listed, samplesOf(listed), deps)) admitted.push(listed);
   }
+  // A round claimer (one batch, one approval) collects the admitted coins' claims now. If it cannot finish (a create or an add
+  // still in flight, a batch it refuses), no coin is paid this run: paying the coins without a row would record them as
+  // "nothing to claim" for the epoch while their claims simply had not been added yet.
+  if (deps.prepareRound) {
+    try {
+      await deps.prepareRound(epochId, admitted);
+    } catch (err) {
+      if (isChainUnavailable(err)) throw err;
+      console.error(`payout round ${epochId} not prepared, no coin is paid this run; retried on the next resume:`, (err as Error)?.message ?? err);
+      return;
+    }
+  }
+  // Pass 2: the coins in the order the round executes them (a batch runs its inner transactions strictly in order, so a coin
+  // behind another in the batch is pending until that one executed; list order would need one resume per coin).
+  for (const listed of inRoundOrder(epochId, admitted)) {
+    assertLockHeld();
+    await payCoin(epochId, listed, samplesOf(listed), deps);
+  }
+  if (deps.finishRound) {
+    try {
+      await deps.finishRound(epochId, admitted);
+    } catch (err) {
+      if (isChainUnavailable(err)) throw err;
+      console.error(`payout round ${epochId}: closing its on-chain accounts failed, retried on the next run:`, (err as Error)?.message ?? err);
+    }
+  }
+}
+
+/** Coins sorted by the first inner transaction of theirs in this epoch's batch; coins without a batch row keep list order after them. */
+function inRoundOrder(epochId: string, coins: db.CoinRow[]): db.CoinRow[] {
+  const first = new Map<string, number>();
+  for (const row of db.listClaimProgressForEpoch(epochId)) {
+    if (!row.ref) continue;
+    let ref: { batchIndex?: string; txIndex?: string };
+    try {
+      ref = JSON.parse(row.ref);
+    } catch {
+      continue;
+    }
+    if (ref.batchIndex === undefined || ref.txIndex === undefined) continue;
+    const txIndex = Number(ref.txIndex);
+    if (!first.has(row.mint) || txIndex < first.get(row.mint)!) first.set(row.mint, txIndex);
+  }
+  return coins
+    .map((c, i) => ({ c, key: first.get(c.mint) ?? Number.MAX_SAFE_INTEGER, i }))
+    .sort((a, b) => a.key - b.key || a.i - b.i)
+    .map((x) => x.c);
 }
 
 // The holder-sample window of a claim starts at the previous epoch, or at the last draft that claimed and was then
@@ -125,19 +217,22 @@ export function discardEmptyDraft(epochId: string): void {
   db.deleteDraftEpoch(epochId);
 }
 
-async function claimOneCoin(epochId: string, listed: db.CoinRow, samples: db.HolderSample[], deps: ClaimDeps): Promise<void> {
-  // Audit O-1: the reward weights are the least balance across the samples of this epoch's window plus one now.
+/** The gates a coin passes before any claim of this round is on chain; false means the coin sits this epoch out (the reason is logged). */
+async function admitCoin(epochId: string, listed: db.CoinRow, samples: db.HolderSample[], deps: ClaimDeps): Promise<boolean> {
+  // Owner policy 2026-10-14: the reward weights are the balances now, at the payout (snapshots.ts rewardWeights); the window's samples only gate.
   // Decided BEFORE the claim: a claim without enough samples would leave ZEC in the keeper that no share explains.
   // Decided ONCE (audit S6-A1): a coin whose claim already started this epoch is resumed whatever the window says now
   // (samples older than 30 days are pruned, and an owner approval can take days), or its claim would wait forever.
   if (samples.length < config.epoch.snapshots.minWindowSamples && !db.hasClaimProgress(epochId, listed.mint)) {
     console.error(`coin ${listed.mint} not claimed this epoch: ${samples.length} holder samples in its window, ${config.epoch.snapshots.minWindowSamples} required (the keeper takes them; see engine/README.md "Holder samples")`);
-    return;
+    return false;
   }
   // Audit S6, product decision 1: no claim without an eligible holder. The fees stay claimable in the pool, where they
   // belong to whoever holds the coin through a later window; a claim made with nobody to pay would sit in the keeper
   // account as orphaned proceeds instead. A claim already started this epoch is finished whatever the holders are now.
-  if (!db.hasClaimProgress(epochId, listed.mint)) {
+  // A frozen list also means started: a proposal that was rejected or expired clears its progress row, but it was public,
+  // so the list taken before it is kept for the claim that replaces it.
+  if (!db.hasClaimProgress(epochId, listed.mint) && db.getMeta(frozenWeightsKey(epochId, listed.mint)) === null) {
     let holdersNow: Holder[];
     try {
       holdersNow = await deps.currentHolders(listed.mint);
@@ -146,14 +241,34 @@ async function claimOneCoin(epochId: string, listed: db.CoinRow, samples: db.Hol
       // (this coin's mint or pool unreadable) skips this coin this run and the next coin is still claimed.
       if (isChainUnavailable(err)) throw err;
       console.error(`coin ${listed.mint} not claimed this epoch: its holders could not be read, will retry on the next resume/epoch:`, (err as Error)?.message ?? err);
-      return;
+      return false;
     }
-    const eligibleNow = minimumBalanceHolders([...samples.map((s) => s.holders), holdersNow], recordedExcludedOwners());
+    // Audit M3: record the never-paid owners (keeper, Squads members) before freezing, or the first Squads
+    // epoch freezes an empty exclusion set and pays a multisig member who also holds the coin.
+    await (deps.recordExclusions ?? (async () => {}))(listed);
+    const eligibleNow = rewardWeights(holdersNow, recordedExcludedOwners());
     if (eligibleNow.length === 0) {
-      console.error(`coin ${listed.mint} not claimed this epoch: no holder held it through its window; its fees stay in the pool for the round that has one`);
+      console.error(`coin ${listed.mint} not claimed this epoch: no eligible holder holds it now; its fees stay in the pool for the round that has one`);
       db.setMeta(CLAIM_SKIPPED_IN_DRAFT_META, epochId);
-      return;
+      return false;
     }
+    // Frozen here, before any claim transaction or Squads proposal is on chain: a weight read after it could be bought
+    // by anyone who saw the proposal while it waited for approval.
+    db.setMeta(frozenWeightsKey(epochId, listed.mint), JSON.stringify(eligibleNow.map((h) => [h.wallet, h.balance.toString()])));
+  }
+  return true;
+}
+
+/** Claims an admitted coin (or resumes its claim) and attributes what landed; a pending or failed claim is logged and left for the next run. */
+async function payCoin(epochId: string, listed: db.CoinRow, samples: db.HolderSample[], deps: ClaimDeps): Promise<void> {
+  // The split is worked out before anything is claimed: a coin whose launch setup is not recorded is skipped alone (nothing claimed, retried
+  // next run), never claimed and then left unattributed, and never stops the other coins of the round.
+  let creatorPct: number;
+  try {
+    creatorPct = coinCreatorPct(listed);
+  } catch (err) {
+    console.error(`${listed.mint} skipped this run, its fee split is unknown:`, (err as Error)?.message ?? err);
+    return;
   }
   let claimed: bigint;
   try {
@@ -164,23 +279,40 @@ async function claimOneCoin(epochId: string, listed: db.CoinRow, samples: db.Hol
     else console.error(`claim failed for ${listed.mint}, will retry on the next resume/epoch:`, (err as Error)?.message ?? err);
     return;
   }
-  if (claimed === 0n) {
+  // A coin that claimed nothing but still holds money from an earlier claim (its bucket) pays that bucket to the holders
+  // admitted now (owner policy 2026-11-07): the bucket does not wait config.epoch.orphanReleaseDays for a round that claims.
+  if (claimed === 0n && db.getOrphanedCoinProceeds(listed.mint) === 0n) {
     db.recordEpochCoinHarvest(epochId, listed.mint, 0n, []); // done for this epoch, nothing to attribute
+    db.deleteMeta(frozenWeightsKey(epochId, listed.mint));
     return;
   }
-  const holders = minimumBalanceHolders([...samples.map((s) => s.holders), await deps.currentHolders(listed.mint)], recordedExcludedOwners());
+  const holders = await weightsForClaim(epochId, listed.mint, samples, deps);
   // Fold in any proceeds orphaned by a past epoch where this coin had zero
   // eligible holders (finding 10): real zats that were claimed but had no one
   // to pay, now that eligible holders exist again.
   const toDistribute = claimed + db.getOrphanedCoinProceeds(listed.mint);
   // Owner policy 2026-10-02: the team keeps its share of the claim, holders split the rest (src/epoch/split.ts).
-  const { holders: holdersZats, team } = splitClaim(toDistribute, config.epoch.team.shareBps);
+  const { holders: holdersZats, team } = splitClaim(toDistribute, teamShareOfClaimBps(coinTier(listed), config.epoch.team.shareBps, creatorPct));
   const weights = new Map(holders.map((h) => [h.wallet, h.balance]));
   const shares = proRataSplit(holdersZats, holders.map((h) => ({ wallet: h.wallet, balance: h.balance }))).map((s) => ({ ...s, weight: weights.get(s.wallet) }));
   // Nobody eligible: hold the whole amount (not just this epoch's slice, and with no team cut taken yet) for the next
   // attempt instead of recording it as paid-and-unattributed. Nothing to pay this epoch, so this coin contributes 0.
   if (shares.length === 0) db.recordEpochCoinHarvest(epochId, listed.mint, 0n, [], toDistribute);
   else db.recordEpochCoinHarvest(epochId, listed.mint, toDistribute, shares, 0n, team);
+  db.deleteMeta(frozenWeightsKey(epochId, listed.mint));
+}
+
+const frozenWeightsKey = (epochId: string, mint: string): string => `claim_weights:${epochId}:${mint}`;
+
+/**
+ * The weights frozen before this coin's claim started. A claim started by an engine older than the freeze has none: its
+ * proposal may have been public for days, so a read now alone could be bought; it falls back to the least balance across
+ * the window's samples and now (the rule before 2026-10-14), which a buy after the proposal cannot raise.
+ */
+async function weightsForClaim(epochId: string, mint: string, samples: db.HolderSample[], deps: ClaimDeps): Promise<Holder[]> {
+  const frozen = db.getMeta(frozenWeightsKey(epochId, mint));
+  if (frozen) return (JSON.parse(frozen) as [string, string][]).map(([wallet, balance]) => ({ wallet, balance: BigInt(balance) }));
+  return minimumBalanceHolders([...samples.map((s) => s.holders), await deps.currentHolders(mint)], recordedExcludedOwners());
 }
 
 /** The team's part of a released orphaned bucket (audit S6, product decision 1): the same quarter as of a claim. */
@@ -275,6 +407,15 @@ export function planPayouts(
     setRailCarry(s.wallet, "shielded", 0n);
   }
   for (const s of shieldedSplit.toCarry) setRailCarry(s.wallet, "shielded", s.amount);
+  // A wallet in both lists was cut down by the per-swap cap: money is owed but not sent this round. Say so loudly, so the cap is
+  // never a silent limit (2026-11-05: a 0.1 ZEC cap held back 0.169 ZEC for two rounds with no signal).
+  const sentTo = new Set(shieldedSplit.toSend.map((s) => s.wallet));
+  const cutByCap = shieldedSplit.toCarry.filter((s) => sentTo.has(s.wallet));
+  if (cutByCap.length > 0) {
+    const held = cutByCap.reduce((acc, s) => acc + s.amount, 0n);
+    const detail = `per-swap cap held back ${held} zats for ${cutByCap.length} wallets; raise PAD_SWAP_MAX_ZATS or run another round`;
+    if (db.recordAlert("swap_cap_hit", epochId, detail)) console.error(`ALERT epoch ${epochId}: ${detail}`);
+  }
   return { total: shieldedSplit.toSend.reduce((acc, s) => acc + s.amount, 0n), count: shieldedSplit.toSend.length };
 }
 
@@ -284,6 +425,36 @@ export function planPayouts(
  * (PAD_SWAP_MAX_ZATS). Shares above it are scaled down and the rest carries (audit S6, product decision 2), instead of the
  * adapter refusing the whole leg.
  */
+/** The team's checked shielded address for the round being finalized; null = off, unset or failed its check. Set by resolveTeamShieldedAddress. */
+let teamShieldedAddress: string | null = null;
+
+/**
+ * Checks TEAM_ZCASH_ADDRESS (mainnet, unified, Orchard receiver) before a round plans the team's slice. A bad address never stops the
+ * round: the team is simply paid on Solana as before, and an alert tells the operator. Never throws.
+ */
+export function resolveTeamShieldedAddress(epochId: string, check: (address: string) => { ok: boolean } = checkZcashAddress): string | null {
+  const address = config.epoch.team.zcashAddress;
+  teamShieldedAddress = null;
+  if (!address) {
+    db.resolveAlertsOfKind("team_zcash_address");
+    return null;
+  }
+  let ok = false;
+  try {
+    ok = check(address).ok;
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    const detail = "TEAM_ZCASH_ADDRESS failed its check; the team share is paid on Solana until it is fixed";
+    if (db.recordAlert("team_zcash_address", epochId, detail)) console.error(`ALERT epoch ${epochId}: ${detail}`);
+    return null;
+  }
+  db.resolveAlertsOfKind("team_zcash_address");
+  teamShieldedAddress = address;
+  return address;
+}
+
 export function shieldedSwapCap(count: number): bigint {
   const BPS = 10_000n;
   const fixed = config.epoch.team.withdrawFeeZats + zcashFeeEstimate(Math.max(count, 1), config.epoch.maxShieldedRecipientsPerTx);
@@ -301,10 +472,12 @@ export function shieldedSwapCap(count: number): bigint {
  * none of it does. Returns null if nothing was claimed this epoch (not recorded,
  * matching the existing "an epoch that claimed nothing" rule).
  */
-function finalizeHarvest(epochId: string): EpochRow | null {
+export function finalizeHarvest(epochId: string): EpochRow | null {
   const harvests = db.listEpochCoinHarvests(epochId);
   const totalZats = harvests.reduce((acc, h) => acc + BigInt(h.soldForZatsQuote), 0n);
-  if (totalZats === 0n) return null;
+  // A 100%-creator coin leaves the vault nothing to harvest; a round with only creator credits still has money to pay. So does a round
+  // with only carried shares (2026-11-05: 0.17 ZEC of shielded carry sat unpaid because a round with no new fees recorded no epoch).
+  if (totalZats === 0n && db.sumOpenCreatorCredits() === 0n && db.sumCarry("solana") === 0n && db.sumCarry("shielded") === 0n) return null;
 
   const mints = harvests.filter((h) => BigInt(h.soldForZatsQuote) > 0n).map((h) => h.mint);
   const combined = db.combineEpochCoinShares(epochId);
@@ -320,14 +493,32 @@ function finalizeHarvest(epochId: string): EpochRow | null {
   const teamGross = harvests.reduce((acc, h) => acc + BigInt(h.teamZats), 0n);
   return db.getDb().transaction(() => {
     db.upsertEpoch({ ...epoch, status: "ok", coinMints: JSON.stringify(mints), harvestedZats: totalZats.toString() });
-    const shielded = planPayouts(epochId, combined, optedInWallets, zcashByWallet, creators, (epoch.includeShielded ?? 1) === 1);
+    // Creators who claimed to shielded: their ZEC is already in the keeper's account and joins this round's plan like a share. Delivery
+    // cost is NOT billed to them: it comes from the team reserve (0 when no coin harvested) and then from opted-in holders (see split.ts deliveryReserve). A creator who has since opted out is paid on the Solana rail by the same rule as any wallet.
+    for (const [wallet, amount] of db.takeOpenCreatorCredits(epochId)) combined.set(wallet, (combined.get(wallet) ?? 0n) + amount);
+    const shielded = planPayouts(epochId, combined,optedInWallets, zcashByWallet, creators, (epoch.includeShielded ?? 1) === 1);
+    // The team's own shielded slice (TEAM_ZCASH_ADDRESS), planned as one more row in the same swap, after the holders.
+    let tranche = 0n;
+    if (teamShieldedAddress && config.epoch.team.wallet && (epoch.includeShielded ?? 1) === 1) {
+      const teamWallet = config.epoch.team.wallet;
+      const ownRowExists = db.getPayouts(epochId).some((p) => p.wallet === teamWallet && p.kind === "shielded");
+      if (!ownRowExists) {
+        tranche = teamShieldedTranche({
+          teamGross, maxZats: config.epoch.team.shieldedMaxZats, holdersTotal: shielded.total, holdersCount: shielded.count,
+          swapCapZats: shieldedSwapCap(shielded.count + 1), swapMinZats: config.epoch.shieldedMinSwapZats,
+          withdrawFeeZats: config.epoch.team.withdrawFeeZats, reserveBps: config.epoch.team.reserveBps,
+          maxPerTx: config.epoch.maxShieldedRecipientsPerTx,
+        });
+        if (tranche > 0n) db.planPayout({ epochId, wallet: teamWallet, kind: "shielded", amountZats: tranche.toString(), zcashAddress: teamShieldedAddress, flag: "team" });
+      }
+    }
     // The team puts its reserve into the swap so opted-in holders receive their full share (src/epoch/split.ts).
     const reserve = deliveryReserve({
-      teamGross, shieldedTotal: shielded.total, shieldedCount: shielded.count,
+      teamGross, shieldedTotal: shielded.total + tranche, shieldedCount: shielded.count + (tranche > 0n ? 1 : 0),
       withdrawFeeZats: config.epoch.team.withdrawFeeZats, reserveBps: config.epoch.team.reserveBps,
       maxPerTx: config.epoch.maxShieldedRecipientsPerTx,
     });
-    db.setEpochTeamSplit(epochId, teamGross, reserve);
+    db.setEpochTeamSplit(epochId, teamGross, reserve, tranche);
     writeSnapshot(epochId, harvests, optedInWallets);
     return db.getEpoch(epochId)!;
   })();
@@ -398,7 +589,9 @@ async function sendSolanaLeg(epochId: string): Promise<void> {
   const { skipped: unsendable } = await sendSolanaZecPayouts(payable, {
     onPending: (wallets, sig, signed) => {
       assertLockHeld(); // fencing (audit S2-02): BEFORE this batch is recorded or broadcast
-      for (const w of wallets) db.markPayoutPending(epochId, w, "solana", sig, signed);
+      // One transaction for the whole batch: a crash mid-loop must never leave part of a batch
+      // recorded (resume resends the full signed bytes) and part fresh (re-sent as a new batch) -> paid twice.
+      db.markBatchPending(epochId, wallets, "solana", sig, signed);
     },
     onSent: (wallets, sig) => {
       for (const w of wallets) db.markPayoutSent(epochId, w, "solana", sig);
@@ -409,6 +602,7 @@ async function sendSolanaLeg(epochId: string): Promise<void> {
   // instead, with the reason logged. A recipient with no ZEC account and a
   // share under the rent (plan 4 payout policy) is carried the same way.
   const skipped: SkippedRecipient[] = [...deferred, ...unsendable];
+  assertLockHeld(); // fencing (audit S2-02): the carry loop writes DB state, so a run that lost the lock must not reach it
   for (const s of skipped) {
     console.error(`solana payout to ${s.wallet} skipped (${s.reason}); ${s.amount} zats carried to next epoch`);
     db.carryAndClosePayout(epochId, s.wallet, "solana", s.amount, `carried:${s.reason}`);
@@ -452,7 +646,7 @@ async function sendTeamLeg(epochId: string): Promise<void> {
   const { skipped } = await sendSolanaZecPayouts(unsent.map((p) => ({ wallet: p.wallet, amount: BigInt(p.amountZats) })), {
     onPending: (wallets, sig, signed) => {
       assertLockHeld(); // fencing (audit S2-02): BEFORE this transfer is recorded or broadcast
-      for (const w of wallets) db.markPayoutPending(epochId, w, "team", sig, signed);
+      db.markBatchPending(epochId, wallets, "team", sig, signed); // atomic per batch (same crash-safety as the solana leg)
     },
     onSent: (wallets, sig) => {
       for (const w of wallets) db.markPayoutSent(epochId, w, "team", sig);
@@ -492,8 +686,8 @@ export async function progressSwap(epochId: string, unsent: db.PayoutRow[], swap
       // reserve was never spent. Recorded in the same transaction as the state, so a crash cannot leave a row to pay twice.
       db.getDb().transaction(() => {
         db.upsertEpoch({ ...epoch, swapState: "failed_before_funds_moved" });
-        resolveWithoutSwap(epoch);
-        carryShieldedRows(epochId, db.getUnsentPayouts(epochId, "shielded"), "swap_refused");
+        resolveWithoutSwap(epoch, unsent);
+        carryShieldedRows(epochId, db.getUnsentPayouts(epochId, "shielded").filter((p) => !isTeamRow(p)), "swap_refused");
         noteShieldedRoundCarried(epochId, "swap_refused", submitted.reason); // in the same transaction: the alert and the count never miss a carried round (nemesis NM-3)
       })();
       return "failed_before_funds_moved";
@@ -515,15 +709,23 @@ export async function progressSwap(epochId: string, unsent: db.PayoutRow[], swap
     const deposited = shieldedTotal + BigInt(epoch.deliveryReserveZats ?? "0");
     const back = settlement.amountReturnedZats;
     const short = back !== undefined && back < deposited ? deposited - back : 0n;
-    const s = settleWithoutSwap(BigInt(epoch.teamGrossZats ?? "0"), short);
-    const repriced = s.holderShortfall > 0n ? proRataSplit(shieldedTotal - s.holderShortfall, unsent.map((p) => ({ wallet: p.wallet, balance: BigInt(p.amountZats) }))) : [];
-    // The keeper holds the ZEC again. The shares (repriced if the refund came back short) carry to the next shielded round
+    const s0 = settleWithoutSwap(teamSolanaBase(epoch), short);
+    // The team's own slice takes what the team's base could not cover before any holder does; what is left of it goes back to the team's Solana ZEC.
+    const teamRow = unsent.find(isTeamRow);
+    const teamPlanned = teamRow ? BigInt(teamRow.amountZats) : 0n;
+    const teamCut = s0.holderShortfall < teamPlanned ? s0.holderShortfall : teamPlanned;
+    const s: Settlement = { ...s0, holderShortfall: s0.holderShortfall - teamCut, teamSolana: s0.teamSolana + teamPlanned - teamCut };
+    const holderRows = unsent.filter((p) => !isTeamRow(p));
+    const holdersPlanned = shieldedTotal - teamPlanned;
+    const repriced = s.holderShortfall > 0n ? proRataSplit(holdersPlanned - s.holderShortfall, holderRows.map((p) => ({ wallet: p.wallet, balance: BigInt(p.amountZats) }))) : [];
+    // The keeper holds the ZEC again. The holders' shares (repriced if the refund came back short) carry to the next shielded round
     // (audit S6, product decision 2): a provider that returned the money is not a reason to pay it on the public rail.
     db.getDb().transaction(() => {
       db.upsertEpoch({ ...epoch, swapState: "returned_to_keeper" });
       for (const r of repriced) db.setUnsentPayoutAmount(epochId, r.wallet, "shielded", r.amount);
+      if (teamRow) { db.markPayoutSent(epochId, teamRow.wallet, "shielded", "carried:team_to_solana"); db.setEpochTeamShielded(epochId, 0n); }
       recordDelivery(epochId, s);
-      carryShieldedRows(epochId, db.getUnsentPayouts(epochId, "shielded"), "swap_returned");
+      carryShieldedRows(epochId, db.getUnsentPayouts(epochId, "shielded").filter((p) => !isTeamRow(p)), "swap_returned");
       noteShieldedRoundCarried(epochId, "swap_returned", `${swap.provider} returned the deposit${short > 0n ? ` short by ${short} zats` : ""}`);
     })();
     return "returned_to_keeper";
@@ -535,19 +737,32 @@ export async function progressSwap(epochId: string, unsent: db.PayoutRow[], swap
   // The Zcash fee estimate: see engine/README.md "Shielded network fee model". The team reserve in the swap covers
   // the delivery cost; holders bear only what the reserve does not (src/epoch/split.ts, rule 3).
   const settled = settleDelivery({
-    teamGross: BigInt(epoch.teamGrossZats ?? "0"),
+    teamGross: teamSolanaBase(epoch),
     reserve: BigInt(epoch.deliveryReserveZats ?? "0"),
     shieldedTotal: unsent.reduce((acc, p) => acc + BigInt(p.amountZats), 0n),
     settledOut: settledOutZats,
     networkFee: zcashFeeEstimate(unsent.length, config.epoch.maxShieldedRecipientsPerTx),
   });
-  const repriced = proRataSplit(settled.paid, unsent.map((p) => ({ wallet: p.wallet, balance: BigInt(p.amountZats) })));
+  // Losses fall on the team's own slice first, then on the holders (split.ts rule 3).
+  const teamRow = unsent.find(isTeamRow);
+  const teamPlanned = teamRow ? BigInt(teamRow.amountZats) : 0n;
+  const holderRows = unsent.filter((p) => !isTeamRow(p));
+  const holdersPlanned = unsent.reduce((acc, p) => acc + BigInt(p.amountZats), 0n) - teamPlanned;
+  const holdersPaid = settled.paid < holdersPlanned ? settled.paid : holdersPlanned;
+  const teamPaid = settled.paid - holdersPaid;
+  const repriced = holderRows.length ? proRataSplit(holdersPaid, holderRows.map((p) => ({ wallet: p.wallet, balance: BigInt(p.amountZats) }))) : [];
   db.getDb().transaction(() => {
     db.upsertEpoch({ ...epoch, swapState: "settled", swapAmountOutZats: settledOutZats.toString() });
     for (const r of repriced) db.setUnsentPayoutAmount(epochId, r.wallet, "shielded", r.amount);
-    recordDelivery(epochId, settled);
+    if (teamRow) { db.setUnsentPayoutAmount(epochId, teamRow.wallet, "shielded", teamPaid); db.setEpochTeamShielded(epochId, teamPaid); }
+    recordDelivery(epochId, { ...settled, holderShortfall: holdersPlanned - holdersPaid });
   })();
   return "settled";
+}
+
+/** The team's gross share minus its shielded slice: the slice is its own payout row, so only the rest is Solana ZEC the ledger tracks. */
+function teamSolanaBase(epoch: EpochRow): bigint {
+  return BigInt(epoch.teamGrossZats ?? "0") - BigInt(epoch.teamShieldedZats ?? "0");
 }
 
 function recordDelivery(epochId: string, s: Settlement): void {
@@ -555,8 +770,17 @@ function recordDelivery(epochId: string, s: Settlement): void {
 }
 
 /** The swap did not run or was refunded: the reserve was never spent, the whole team share stays Solana ZEC. */
-function resolveWithoutSwap(epoch: EpochRow): void {
-  recordDelivery(epoch.id, settleWithoutSwap(BigInt(epoch.teamGrossZats ?? "0")));
+function resolveWithoutSwap(epoch: EpochRow, unsent: db.PayoutRow[] = []): void {
+  // The team's own slice never left the keeper: it goes back into the team's Solana ZEC and its row is closed without a carry.
+  const teamRow = unsent.find(isTeamRow);
+  const s = settleWithoutSwap(teamSolanaBase(epoch));
+  if (teamRow) { db.markPayoutSent(epoch.id, teamRow.wallet, "shielded", "carried:team_to_solana"); db.setEpochTeamShielded(epoch.id, 0n); }
+  recordDelivery(epoch.id, teamRow ? { ...s, teamSolana: s.teamSolana + BigInt(teamRow.amountZats) } : s);
+}
+
+/** The team's own shielded slice (planned by finalizeHarvest with flag "team"), as opposed to a holder's row. */
+function isTeamRow(p: { flag?: string | null }): boolean {
+  return p.flag === "team";
 }
 
 type SubmitOutcome = { outcome: "submitted"; ref: string } | { outcome: "refused"; reason: string } | { outcome: "not_attempted" };
@@ -628,7 +852,7 @@ function noteShieldedRoundSettled(): void {
  * fallback signature. epoch.swapState (not the payout row itself) is what
  * tells resume which chain-status check applies.
  */
-async function resumePendingShieldedPayouts(epochId: string, ctx: RunContext): Promise<void> {
+export async function resumePendingShieldedPayouts(epochId: string, ctx: RunContext): Promise<void> {
   const pending = db.getPendingPayouts(epochId, "shielded");
   if (pending.length === 0) return;
   const walletsBySig = new Map<string, string[]>();
@@ -652,12 +876,23 @@ async function resumePendingShieldedPayouts(epochId: string, ctx: RunContext): P
       const status = await ctx.shieldedTxStatus(txid);
       if (status === "mined") {
         for (const w of wallets) db.markPayoutSent(epochId, w, "shielded", txid);
-      } else if (status === "unknown" || status === "expired") {
-        // The node (regtest) or the treasury wallet (after a sync) has never seen this txid: the crash came before the
-        // broadcast reached anywhere, or the chain was reset. Or (audit S6-B1 residual) the wallet has synced past the
-        // transaction's expiry height without seeing it mined: by ZIP 203 no block can include it now. Safe to clear and resend.
-        if (status === "expired") console.error(`shielded payout tx ${txid} expired unmined; its ${wallets.length} rows are sent again`);
+      } else if (status === "expired") {
+        // The wallet has synced past the transaction's expiry height without seeing it mined (audit S6-B1 residual): by
+        // ZIP 203 no block can ever include it now, so the broadcast is dead for certain. Safe to clear and resend.
+        console.error(`shielded payout tx ${txid} expired unmined; its ${wallets.length} rows are sent again`);
         for (const w of wallets) db.clearPendingPayoutSig(epochId, w, "shielded");
+      } else if (status === "unknown") {
+        // The treasury wallet does not recognise this txid. On regtest that only ever means the broadcast never reached
+        // anywhere or the chain was reset -- no real money, so clear and resend. Outside regtest (audit M1) a txid in the
+        // DB means devtool's `pay` returned, i.e. the payment WAS broadcast; a synced wallet that still cannot see it may
+        // have lost its own history (restored from an older backup, swapped, or died between broadcast and save) while the
+        // payment is in fact mined. Resending would pay real ZEC twice to every holder in the batch. Hold for a human.
+        if (config.isLocal) {
+          for (const w of wallets) db.clearPendingPayoutSig(epochId, w, "shielded");
+        } else {
+          const detail = `shielded payout tx ${txid} is broadcast (in the DB) but the synced treasury wallet cannot see it; its ${wallets.length} rows are held pending, NOT resent, until a human confirms whether it was mined`;
+          if (db.recordAlert("shielded_unknown_txid", epochId, detail)) console.error(`ALERT epoch ${epochId}: ${detail}`);
+        }
       }
       // "mempool": leave it pending, no action -- it confirms on its own on
       // the next mined block; resending would double-pay.
@@ -997,6 +1232,7 @@ async function runEpochLocked(swap: SwapAdapter, claimStep: ClaimStep, ctx: RunC
       };
     }
     releaseStaleOrphans(epoch.id);
+    resolveTeamShieldedAddress(epoch.id);
     const finalized = finalizeHarvest(epoch.id);
     if (!finalized) {
       // Nothing claimed means nothing to pay: discard the draft rather than

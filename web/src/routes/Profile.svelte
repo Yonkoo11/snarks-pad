@@ -14,7 +14,7 @@
   import ProfileShielded from '../components/ProfileShielded.svelte'
   import MyRewards from '../components/MyRewards.svelte'
 
-  // A wallet's profile, #/u/<wallet>. Anyone sees what is public on chain or recorded by the pad: the coins it holds (read in the browser), the coins it launched with the creator fees
+  // A wallet's profile, /u/<wallet>. Anyone sees what is public on chain or recorded by the pad: the coins it holds (read in the browser), the coins it launched with the creator fees
   // waiting, and its trades on this pad (GET /wallets/:wallet, the engine's database only). The wallet's owner also sees what the pad paid it and its shielded delivery, and nobody
   // else sees any of that: whether a wallet opted in is private (contract v2.9), so those two tabs ask the owner for one signature before they show it.
   let { address: given, tab: asked }: { address: string; tab: ProfileTab | null } = $props()
@@ -82,7 +82,7 @@
   <section class="wrap pad bad">
     <h1 class="display">That is not a Solana wallet address.</h1>
     <p class="muted measure">The link may be mistyped.</p>
-    <a class="btn" href="#/">See the coins</a>
+    <a class="btn" href="/">See the coins</a>
   </section>
 {:else}
   <section class="wrap pad">

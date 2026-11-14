@@ -20,6 +20,9 @@
   /* the one hover and press tint for flat elements (rows, links-as-areas); lifted elements use transform+shadow instead */
   --hover: light-dark(rgba(43, 36, 32, .06), rgba(239, 231, 218, .08));
   --hover-strong: light-dark(rgba(43, 36, 32, .1), rgba(239, 231, 218, .13));
+  /* direction and P&L only, always beside a sign or a word */
+  --up: light-dark(#1e7a46, #5cc98a); --down: light-dark(#b3261e, #ff8f7f);
+  --row: 36px;
 
   /* one light for every hard shadow: the offsets are variables, and the pointer nudges them a
      little (App.svelte), so the paper reads as lifted under a moving hand. Reduced motion pins them. */

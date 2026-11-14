@@ -8,8 +8,8 @@ import { loadKeeperKeypair } from "../keeper";
 import * as db from "../db";
 import type { DbcConfigRow } from "../db";
 import { KEEPER_PUBKEY_META } from "../holders";
-import { buildConfigParams, checkConfigOnChain, configRefusal, latestConfigForTier, readAndVerifyConfig, tierOfRow } from "./config";
-import { DEFAULT_TIER_BPS } from "./reviewed";
+import { buildConfigParams, checkConfigOnChain, configRefusal, latestConfigForTier, readAndVerifyConfig, recordedCreatorPercentage, tierOfRow } from "./config";
+import { DEFAULT_TIER_BPS, acceptedCreatorPercentages } from "./reviewed";
 
 const { dbc } = config.solana;
 
@@ -57,7 +57,7 @@ export async function ensureDbcConfig(): Promise<DbcConfigRow> {
   // The default (SNARKS) config only: a fee-tier config being the newest row must never become the pad's default one.
   const recorded = dbc.configId ? db.getDbcConfig(dbc.configId.toBase58()) : latestConfigForTier(DEFAULT_TIER_BPS);
   if (recorded) {
-    const check = await checkConfigOnChain(new PublicKey(recorded.configId), new PublicKey(recorded.feeClaimer), tierOfRow(recorded));
+    const check = await checkConfigOnChain(new PublicKey(recorded.configId), new PublicKey(recorded.feeClaimer), tierOfRow(recorded), [recordedCreatorPercentage(recorded)]);
     if (check.ok) return recorded;
     // Local/devnet with no pinned config: the chain was reset or no longer
     // matches the row, so create a fresh one (it becomes the newest row). Anywhere a
@@ -66,7 +66,7 @@ export async function ensureDbcConfig(): Promise<DbcConfigRow> {
     return createDbcConfig(claimer);
   }
   if (dbc.configId) {
-    const row = await readAndVerifyConfig(dbc.configId, claimer);
+    const row = await readAndVerifyConfig(dbc.configId, claimer, DEFAULT_TIER_BPS, acceptedCreatorPercentages(DEFAULT_TIER_BPS));
     db.insertDbcConfig(row);
     return row;
   }

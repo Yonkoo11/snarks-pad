@@ -6,7 +6,7 @@ import { isHidden, visibleCoins } from "./dbc/visible";
 import { holders } from "./dbc/holderCount";
 import { NO_TRADES, STATS_MAX_AGE_MS, priceChangeBps, windowStats, type WindowStats } from "./dbc/marketStats";
 import { parseCoinsQuery, selectCoins } from "./dbc/listing";
-import { buildLaunchTx, confirmLaunch, LaunchConfirmError, LaunchTxError, type LaunchParams, type LaunchTxResult } from "./dbc/launch";
+import { buildLaunchTx, configOfLaunch, confirmLaunch, LaunchConfirmError, LaunchTxError, type LaunchParams, type LaunchTxResult } from "./dbc/launch";
 import { startLaunchReconciler } from "./dbc/reconcile";
 import { startMigrationReconciler } from "./dbc/graduation";
 import { startTradeIndexer } from "./dbc/tradeIndex";
@@ -18,10 +18,12 @@ import {
 } from "./api/validate";
 import { issueNonce, registerOptin, deregisterOptin, readOptinStatus, NonceLimitError } from "./optin/registry";
 import { getTreasuryView } from "./ledger";
-import { ConfigRefusedError, PadNotConfiguredError, TierNotAvailableError, buildConfigParams, requireDbcConfig, tiersAvailable } from "./dbc/config";
+import { CustomShareError, buildCustomConfigTx, registerCustomConfig } from "./dbc/customConfig";
+import { ConfigRefusedError, PadNotConfiguredError, TierNotAvailableError, buildConfigParams, requireDbcConfig, tiersAvailable, newLaunchCreatorPercentage, recordPinnedConfig } from "./dbc/config";
 import { DEFAULT_TIER_BPS, TIER_MENU_BPS, reviewedTier } from "./dbc/reviewed";
 import { roundTripCostBps, tierShares, tierWindow } from "./dbc/tiers";
-import { CreatorClaimError, buildCreatorClaimTx, readCreatorFees, type CreatorClaimKind } from "./dbc/creatorClaim";
+import { CreditError, registerCreatorCredit } from "./dbc/creatorCredit";
+import { CreatorClaimError, buildClaimToShieldedTx, buildCreatorClaimTx, readCreatorFees, type CreatorClaimKind } from "./dbc/creatorClaim";
 import { CreatorWalletError, requireCreatorWallet } from "./dbc/creatorWallet";
 import { launchpadSignerAddress } from "./dbc/launchSigner";
 import { liveFeeOf } from "./dbc/liveFee";
@@ -31,6 +33,9 @@ import { CHAIN_ROUTE_DEADLINE_MS, CORS_HEADERS, clientIp, fail, isLoopback, json
 import { clearTraderCaches, handleTraderRoute } from "./api/traderRoutes";
 import { handleUploadRoute } from "./api/uploadRoutes";
 import { handleWalletRoute } from "./api/walletRoutes";
+import { handleOfframpRoute } from "./api/offrampRoutes";
+import { handleOnrampRoute } from "./api/onrampRoutes";
+import { handleXmoneyRoute } from "./api/xmoneyRoutes";
 import { launchLimiter, reserveLaunch } from "./api/launchLimits";
 import { makeFloodAlert } from "./api/floodAlert";
 import { makeWindowLimiter } from "./api/windowLimiter";
@@ -38,8 +43,9 @@ import { prepareHostedFiles } from "./publicFiles/ready";
 import { servePublicFile } from "./publicFiles/serve";
 import { startPublicFilesSweep } from "./publicFiles/sweep";
 import { tradeHub } from "./tradeFeed";
+import { coinChecksOf } from "./checks/coinChecksRoute";
 import { makeTtlMemo } from "./util/memo";
-import { isChainUnavailable, settleWithin, withinDeadline } from "./rpcGuard";
+import { asPriority, isChainUnavailable, settleWithin, withinDeadline } from "./rpcGuard";
 import { computeAllCoinRewards, computeCoinRewards, epochSplit, payoutRail, snapshotSummary, summarizePayouts, totalPaidToHolders, type CoinRewards } from "./epoch/publicView";
 
 // Kept on this module: test/audit-api-limits.test.ts (audit S2-11b) reaches the holder count through it, and the payout view helpers
@@ -66,9 +72,11 @@ async function withSigWaitSlot<T>(fn: () => Promise<T>): Promise<T> {
 
 const MINT_ROUTE = /^\/api\/coins\/([^/]+)$/;
 const PRICE_ROUTE = /^\/api\/coins\/([^/]+)\/price-history$/;
+const CHECKS_ROUTE = /^\/api\/coins\/([^/]+)\/checks$/;
 const TRADE_ROUTE = /^\/api\/coins\/([^/]+)\/trade-tx$/;
 const TRADE_CONFIRM_ROUTE = /^\/api\/coins\/([^/]+)\/trade-confirm$/;
 const CREATOR_FEES_ROUTE = /^\/api\/coins\/([^/]+)\/creator-fees$/;
+const CREATOR_CLAIM_SHIELDED_ROUTE = /^\/api\/coins\/([^/]+)\/creator-claim-shielded-tx$/;
 const CREATOR_CLAIM_ROUTE = /^\/api\/coins\/([^/]+)\/creator-claim-tx$/;
 
 /** A creator-claim refusal as an API answer: only the wallet that is the pool's creator on chain gets a transaction. */
@@ -95,8 +103,8 @@ function creatorWalletField(body: Record<string, unknown>, creator: string): str
 }
 
 /** Decision 3's rule, applied once the tier is known: a handover on a tier with no creator share is `400 creator_wallet_no_share`. */
-function requireCreatorShareFor(wallet: string | null, feeTier: number): void {
-  if (wallet !== null && tierShares(feeTier, config.epoch.team.shareBps).creatorBps === 0) throw new ApiFail(400, "creator_wallet_no_share", "creatorWallet");
+function requireCreatorShareFor(wallet: string | null, feeTier: number, typedPct?: number): void {
+  if (wallet !== null && tierShares(feeTier, config.epoch.team.shareBps, typedPct ?? newLaunchCreatorPercentage(feeTier)).creatorBps === 0) throw new ApiFail(400, "creator_wallet_no_share", "creatorWallet");
 }
 
 /** The coin page's holder count: what is known now, else the first on-chain count if it lands within the coin view's wait, else null (the chain cannot be read). */
@@ -109,16 +117,42 @@ async function holdersWithin(mint: string): Promise<number | null> {
 
 /** The launch transaction of a checked request: the tier's verified config, then the build. Both read the chain. */
 async function launchTxFor(feeBps: number, p: LaunchParams): Promise<LaunchTxResult> {
-  const cfg = await requireTierConfig(p.feeTier ?? DEFAULT_TIER_BPS);
+  const cfg = await requireTierConfig(p.feeTier ?? DEFAULT_TIER_BPS, p);
   if (feeBps !== cfg.feeBps) throw new ApiFail(400, "bad_request", "feeBps");
   return buildLaunchTx(p, { cosign: true }); // the wallet signs first; POST /coins/launch-cosign adds the coin's signature (dbc/cosign.ts)
 }
 
-/** The verified config of a fee tier, or the API answer for why there is none: never a thrown 500. */
-async function requireTierConfig(feeTier: number) {
+/** The typed share of a launch request: both fields or neither, else `400 bad_request`. */
+function typedShareFields(body: Record<string, unknown>): { creatorPct: number; customConfigId: string } | undefined {
+  if (body.creatorPct === undefined && body.customConfigId === undefined) return undefined;
+  if (body.creatorPct === undefined) throw new ApiFail(400, "bad_request", "creatorPct");
+  if (body.customConfigId === undefined) throw new ApiFail(400, "bad_request", "customConfigId");
+  return { creatorPct: intField(body, "creatorPct", 0, 100), customConfigId: pubkeyField(body, "customConfigId") };
+}
+
+/** Runs a custom-config step and turns its refusals into API answers: never a thrown 500. */
+async function customConfigAnswer<T>(run: () => Promise<T>): Promise<T> {
   try {
-    return await requireDbcConfig(feeTier);
+    return await run();
   } catch (e) {
+    if (e instanceof CustomShareError) throw new ApiFail(400, "bad_request", e.field);
+    if (e instanceof ConfigRefusedError) {
+      console.error(`[api] custom config refused: ${e.message}`);
+      throw new ApiFail(400, "config_refused", "configId");
+    }
+    throw e;
+  }
+}
+
+/** The verified config of a fee tier, or the API answer for why there is none: never a thrown 500. */
+async function requireTierConfig(feeTier: number, typed?: Pick<LaunchParams, "creatorPct" | "customConfigId">) {
+  try {
+    return await configOfLaunch({ feeTier, ...typed });
+  } catch (e) {
+    if (typed?.customConfigId !== undefined && (e instanceof ConfigRefusedError || e instanceof CustomShareError)) {
+      console.error(`[api] custom config ${typed.customConfigId} refused: ${(e as Error).message}`);
+      throw new ApiFail(400, "config_refused", "customConfigId"); // the creator's own numbers did not match: not an outage
+    }
     if (e instanceof TierNotAvailableError || e instanceof ConfigRefusedError) {
       console.error(`[api] fee tier ${feeTier} refused: ${(e as Error).message}`);
       throw new ApiFail(503, "tier_unavailable", "feeTier");
@@ -152,7 +186,7 @@ function tiersView() {
   const have = new Set(tiersAvailable());
   return TIER_MENU_BPS.map((bps) => {
     const t = reviewedTier(bps)!;
-    const s = tierShares(bps, config.epoch.team.shareBps);
+    const s = tierShares(bps, config.epoch.team.shareBps, newLaunchCreatorPercentage(bps));
     return {
       feeBps: bps, available: have.has(bps), postGraduationFeeBps: t.postGraduationFeeBps, roundTripCostBps: roundTripCostBps(bps),
       meteoraShareBps: s.meteoraBps, creatorShareBps: s.creatorBps, holderShareBps: s.holdersBps, teamShareBps: s.teamBps, claimedShareBps: s.claimedBps,
@@ -171,7 +205,7 @@ async function launchTxWithinCaps(feeBps: number, p: LaunchParams, ctx: RequestC
   const place = reserveLaunch(ctx.ip ?? "unknown");
   if (!place.ok) return fail(place.status, place.error, undefined, { "retry-after": String(place.retryAfter) });
   try {
-    const result = await withinDeadline(launchTxFor(feeBps, p), CHAIN_ROUTE_DEADLINE_MS);
+    const result = await withinDeadline(asPriority(() => launchTxFor(feeBps, p)), CHAIN_ROUTE_DEADLINE_MS);
     place.slot.built(result.mint);
     return json({ tx: result.txBase64, mint: result.mint });
   } catch (err) {
@@ -210,12 +244,17 @@ async function handleCoins(req: Request, url: URL, ctx: RequestContext): Promise
     const rewards = coinRewards.get().get(coin.mint) ?? NO_REWARDS;
     const recentTrades = db.listTradesForMint(coin.mint).map(({ sig, side, wallet, amountToken, amountZec, at }) => ({ sig, side, wallet, amountToken, amountZec, at }));
     const market = windowStats.get().get(coin.mint) ?? NO_TRADES;
-    return json({ ...withMarket(view, market), ...liveFeeOf(coin, view.stage), holders: holderCount, recentTrades, rewards, ...(isHidden(coin.mint) ? { hidden: true } : {}) });
+    return json({ ...withMarket(view, market), ...liveFeeOf(coin, view.stage), holders: holderCount, recentTrades, rewards, creatorClaimedZats: db.sumCreatorCreditsOf(coin.creatorWallet ?? coin.creator).toString(), ...(isHidden(coin.mint) ? { hidden: true } : {}) });
   }
   const priceMatch = PRICE_ROUTE.exec(url.pathname);
   if (req.method === "GET" && priceMatch) {
     const coin = db.getCoin(launchedMint(priceMatch[1]!))!;
     return json({ points: pricePoints(coin, db.listTradesAscending(coin.mint, MAX_PRICE_POINTS), db.firstTradeSig(coin.mint)) });
+  }
+  const checksMatch = CHECKS_ROUTE.exec(url.pathname);
+  if (req.method === "GET" && checksMatch) {
+    const mint = db.getCoin(launchedMint(checksMatch[1]!))!.mint;
+    return json(await withinDeadline(asPriority(() => coinChecksOf(mint)), CHAIN_ROUTE_DEADLINE_MS));
   }
   if (req.method === "POST" && url.pathname === "/api/coins/launch-tx") {
     const wait = launchLimiter.take(ctx.ip ?? "unknown"); // before the body is read: a call that is refused costs nothing
@@ -233,10 +272,35 @@ async function handleCoins(req: Request, url: URL, ctx: RequestContext): Promise
     const creatorWallet = creatorWalletField(body, creator) ?? undefined; // the wallet's shape before the tier (the order the contract states)
     const feeTier = intField(body, "feeTier", 1, 10_000, DEFAULT_TIER_BPS);
     if (!reviewedTier(feeTier)) throw new ApiFail(400, "bad_request", "feeTier");
-    requireCreatorShareFor(creatorWallet ?? null, feeTier);
+    await recordPinnedConfig();
+    const typed = typedShareFields(body);
+    requireCreatorShareFor(creatorWallet ?? null, feeTier, typed?.creatorPct);
     const feeBps = intField(body, "feeBps", 100, 1_000, feeTier);
     const initialBuyZats = body.initialBuyZec === undefined || body.initialBuyZec === null ? undefined : amountField(body, "initialBuyZec");
-    return launchTxWithinCaps(feeBps, { creator, name, symbol, description, imageUrl, initialBuyZats, feeTier, socials, creatorWallet }, ctx);
+    return launchTxWithinCaps(feeBps, { creator, name, symbol, description, imageUrl, initialBuyZats, feeTier, socials, creatorWallet, ...typed }, ctx);
+  }
+  if (req.method === "POST" && url.pathname === "/api/coins/custom-config") {
+    // The creator typed a share: build the config transaction the creator's wallet signs and pays (about 0.006 SOL rent). No coin is created.
+    const wait = launchLimiter.take(ctx.ip ?? "unknown");
+    if (wait !== null) return fail(429, "rate_limited", undefined, { "retry-after": String(wait) });
+    const body = await readJsonObject(req);
+    const creator = pubkeyField(body, "creator");
+    const feeTier = intField(body, "feeTier", 1, 10_000, DEFAULT_TIER_BPS);
+    const creatorPct = intField(body, "creatorPct", 0, 100);
+    await recordPinnedConfig();
+    return json(await withinDeadline(asPriority(() => customConfigAnswer(() => buildCustomConfigTx(creator, feeTier, creatorPct))), CHAIN_ROUTE_DEADLINE_MS));
+  }
+  if (req.method === "POST" && url.pathname === "/api/coins/custom-config/register") {
+    // After the config transaction landed: read it off the chain, check every field, record it. Safe to repeat.
+    const wait = launchLimiter.take(ctx.ip ?? "unknown");
+    if (wait !== null) return fail(429, "rate_limited", undefined, { "retry-after": String(wait) });
+    const body = await readJsonObject(req);
+    const configId = pubkeyField(body, "configId");
+    const feeTier = intField(body, "feeTier", 1, 10_000, DEFAULT_TIER_BPS);
+    const creatorPct = intField(body, "creatorPct", 0, 100);
+    await recordPinnedConfig();
+    const row = await withinDeadline(asPriority(() => customConfigAnswer(() => registerCustomConfig(configId, feeTier, creatorPct))), CHAIN_ROUTE_DEADLINE_MS);
+    return json({ configId: row.configId, feeTier: row.feeBps, creatorPct: row.creatorFeePercentage });
   }
   if (req.method === "POST" && url.pathname === "/api/coins/launch-cosign") {
     // v2.9.1: the creator's wallet signed first; the engine checks the transaction against what it built and adds the coin's signature (dbc/cosign.ts)
@@ -289,6 +353,30 @@ async function handleCoins(req: Request, url: URL, ctx: RequestContext): Promise
     const r = await buildCreatorClaimTx(mint, wallet, kind).catch(creatorClaimFail);
     return json({ tx: r.txBase64, kind: r.kind, claimableZats: r.claimableZats });
   }
+  const shieldedClaimMatch = CREATOR_CLAIM_SHIELDED_ROUTE.exec(url.pathname);
+  if (req.method === "POST" && shieldedClaimMatch) {
+    const refused = chainReadRefusal(ctx);
+    if (refused) return refused;
+    const mint = launchedMint(shieldedClaimMatch[1]!);
+    const body = await readJsonObject(req);
+    const wallet = pubkeyField(body, "wallet");
+    const kind = body.kind === undefined ? undefined : oneOf(body, "kind", ["curve", "pool"] as const satisfies readonly CreatorClaimKind[]);
+    const r = await buildClaimToShieldedTx(mint, wallet, kind).catch(creatorClaimFail);
+    return json({ tx: r.txBase64, kind: r.kind, claimableZats: r.claimableZats });
+  }
+  if (req.method === "POST" && url.pathname === "/api/creator-credit") {
+    const refused = chainReadRefusal(ctx);
+    if (refused) return refused;
+    const body = await readJsonObject(req);
+    const wallet = pubkeyField(body, "wallet");
+    const signature = typeof body.signature === "string" ? body.signature : "";
+    try {
+      return json({ amountZats: (await registerCreatorCredit(signature, wallet)).toString() });
+    } catch (e) {
+      if (e instanceof CreditError) return json({ error: e.code }, e.code === "keeper_unknown" ? 503 : e.code === "tx_not_found" ? 404 : e.code === "already_credited" ? 409 : 400);
+      throw e;
+    }
+  }
   const tradeMatch = TRADE_ROUTE.exec(url.pathname);
   if (req.method === "POST" && tradeMatch) {
     const refused = chainReadRefusal(ctx);
@@ -304,7 +392,7 @@ async function handleCoins(req: Request, url: URL, ctx: RequestContext): Promise
       referrer: body.referrer === undefined || body.referrer === null ? undefined : pubkeyField(body, "referrer"),
     };
     try {
-      const result = await withinDeadline(buildTradeTx(params), CHAIN_ROUTE_DEADLINE_MS);
+      const result = await withinDeadline(asPriority(() => buildTradeTx(params)), CHAIN_ROUTE_DEADLINE_MS);
       return json({ tx: result.txBase64, quote: result.quote });
     } catch (e) {
       if (isChainUnavailable(e)) throw e; // 503 chain_unavailable (v2.8.1), never a bad_amount the caller did not send
@@ -528,12 +616,18 @@ export async function handleRequest(req: Request, ctx: RequestContext = { ip: nu
     if (upload) return upload;
     const trader = await handleTraderRoute(req, url, ctx);
     if (trader) return trader;
+    const onramp = await handleOnrampRoute(req, url, ctx);
+    if (onramp) return onramp;
+    const offramp = await handleOfframpRoute(req, url, ctx);
+    if (offramp) return offramp;
+    const xmoney = await handleXmoneyRoute(req, url, ctx);
+    if (xmoney) return xmoney;
     const profile = handleWalletRoute(req, url);
     if (profile) return profile;
-    if (url.pathname.startsWith("/api/coins")) return await handleCoins(req, url, ctx);
+    if (url.pathname.startsWith("/api/coins") || url.pathname === "/api/creator-credit") return await handleCoins(req, url, ctx); // creator-credit lives in handleCoins; without this it was never reached (404)
     if (url.pathname.startsWith("/api/optin")) return await handleOptin(req, url, ctx);
     // v2.9.2: `launchpadSigner` is the pad's launch signer, the key every launch carries so terminals can attribute it (null when this instance has none).
-    if (url.pathname === "/api/tiers" && req.method === "GET") return json({ tiers: tiersView(), quoteMint: config.solana.dbc.quoteMint.toBase58(), launchpadSigner: launchpadSignerAddress() });
+    if (url.pathname === "/api/tiers" && req.method === "GET") { await recordPinnedConfig(); return json({ tiers: tiersView(), quoteMint: config.solana.dbc.quoteMint.toBase58(), launchpadSigner: launchpadSignerAddress() }); }
     if (url.pathname === "/api/stats" && req.method === "GET") return json(statsView(url.searchParams.get("all") === "1"));
     if (url.pathname === "/api/faucet") return await handleFaucet(req);
     if (url.pathname === "/api/treasury" && req.method === "GET") return json(await getTreasuryView());

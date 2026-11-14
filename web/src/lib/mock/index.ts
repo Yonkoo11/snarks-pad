@@ -8,7 +8,7 @@ import type { Api } from '../api'
 import { ApiError, optinMessage, optoutMessage, receiptMessage, shieldedViewMessage } from '../contract'
 import { filterCoins, sortCoins } from '../coins'
 import { MAX_UPLOAD_BYTES, problemWith } from '../upload'
-import type { Coin, CoinRewards, CreatorFees, Epoch, FeedTrade, Fixed, HolderRow, Holders, LaunchWindow, MemoCheck, OptinStatus, PadPot, Pot, PricePoint, Quote, Rewards, Stats, Tier, TierWindow, Trade, UploadedImage, WalletCoin, WalletProfile } from '../types'
+import type { Checks, Coin, CoinRewards, CreatorFees, Epoch, FeedTrade, Fixed, HolderRow, Holders, LaunchWindow, MemoCheck, OptinStatus, PadPot, Pot, PricePoint, Quote, Rewards, Stats, Tier, TierWindow, Trade, UploadedImage, WalletCoin, WalletProfile } from '../types'
 
 const enc = new TextEncoder()
 const h = (s: string) => nacl.hash(enc.encode(s)) // 64 bytes, deterministic
@@ -339,7 +339,7 @@ function fixedOf(c: Coin): Fixed {
     tokenAuthorities: { mintAuthority: grad ? null : c.poolId, freezeAuthority: null, updateAuthority: null, source: c.mint },
     feeClaimer: { address: SQUADS_VAULT, kind: 'squads_vault', multisig: { address: SQUADS_MULTISIG, threshold: 2, members: 3, timeLock: 0, autonomous: true }, source: cfg },
     pause: { padCanPause: false, curve: { pausableByMeteoraCurrentCode: false, source: DBC_PROGRAM }, pool: { pausableByMeteora: true, paused: grad ? false : null, source: grad ? c.poolId : DAMM_V2_PROGRAM } },
-    snapshotRule: { samplesPerWindow: 6, windowHours: 48, minBalanceRaw: '1', rule: 'the least balance a wallet showed across the window\'s random samples and the one at claim time', excluded: ['pool vaults', 'the keeper', 'fee claimers', 'Squads members'] },
+    snapshotRule: { samplesPerWindow: 6, windowHours: 48, minBalanceRaw: '1', rule: 'the balance a wallet holds at the payout, which runs at an unannounced time', excluded: ['pool vaults', 'the keeper', 'fee claimers', 'Squads members'] },
     readAt: new Date(NOW - 20_000).toISOString(),
   }
 }
@@ -405,6 +405,10 @@ function verify(message: string, signature: string, wallet: string): boolean {
     return nacl.sign.detached.verify(enc.encode(message), bs58.decode(signature), bs58.decode(wallet))
   } catch { return false }
 }
+
+let onrampStart = 0
+let offrampStart = 0
+let xmoneyStart = 0
 
 /** Mock only: ?stats=off makes the mock a v2.4 engine (every coin, no `total`, no /stats), so the page's own filtering, sorting, paging and sums can be seen. */
 const v24 = () => /[?&]stats=off/.test(location.href)
@@ -514,6 +518,13 @@ export const mock: Api = {
     if (BigInt(amount) <= 0n) throw new ApiError(400, 'nothing_to_claim')
     return { tx: unsignedTx(wallet, `claim ${c.symbol} ${chosen}`), kind: chosen, claimableZats: amount }
   },
+  async creatorClaimShieldedTx(mint, wallet, kind) {
+    return mock.creatorClaimTx(mint, wallet, kind)
+  },
+  async creatorCredit(_wallet, _signature) {
+    await wait()
+    return { amountZats: '1000000' }
+  },
   async launchTx(input) {
     await wait()
     if (!input.name.trim() || !/^[A-Z0-9]{2,10}$/.test(input.symbol)) throw new ApiError(400, 'bad_input')
@@ -602,6 +613,15 @@ export const mock: Api = {
     const pots = allCoins().map(potOf)
     const sum = (k: 'accruedZats' | 'holdersZats' | 'teamZats') => String(pots.reduce((a, p) => a + BigInt(p[k]), 0n))
     return { accruedZats: sum('accruedZats'), holdersZats: sum('holdersZats'), teamZats: sum('teamZats'), coins: pots.length, unread: 0, nextPayoutAt: pots[0]?.nextPayoutAt ?? null, asOf: new Date(NOW - 5_000).toISOString() }
+  },
+  async checks(mint): Promise<Checks> {
+    await wait(); if (v25()) gone(); findCoin(mint)
+    const rows: [string, string, string][] = [
+      ['mint_authority', 'Nobody can mint more', 'the mint authority is gone'], ['freeze_authority', 'Nobody can freeze your coins', 'there is no freeze authority'],
+      ['token_extensions', 'No hidden token powers', 'only the name and picture extensions are present'], ['creator_share', 'The creator holds at most 20%', 'the creator holds 0% of the supply'],
+      ['top10_share', 'The ten biggest wallets hold at most 50%', 'the ten biggest holders hold 12%'], ['fee_config', 'Fees are fixed and match the reviewed setup', 'the fee setup matches the reviewed one field by field'],
+    ]
+    return { mint, allPass: true, checks: rows.map(([id, label, detail]) => ({ id, label, detail, status: 'pass' as const })), notes: [], limits: ['The 20% and 50% bars are the pad\'s own choice.'] }
   },
   async fixed(mint): Promise<Fixed> { await wait(); if (v25()) gone(); return fixedOf(findCoin(mint)) },
   async trades(q) { await wait(120); if (v25()) gone(); return { trades: tape(q.limit ?? 30, q.mint) } },
@@ -715,6 +735,127 @@ export const mock: Api = {
       firstSeenAt: times.length ? new Date(Math.min(...times)).toISOString() : null,
     }
   },
+  // Mock only, with ?onramp=1: a made-up deposit address whose swap walks waiting -> processing -> done over about 12 s (?onramp=refund ends refunded; ?onramp=withheld ends done with no amount or transaction). Without it, 404 like an engine that is not on mainnet.
+  async onrampInfo() {
+    if (!/[?&]onramp=/.test(location.href)) throw new ApiError(404, 'not_available')
+    return { minZats: '150000', maxZats: '1000000000', slippageBps: 100, assets: ['zec', 'sol'], private: true }
+  },
+  // The SOL leg for "launch from a Zcash wallet": same gate and clock as the ZEC leg; the out amount follows the live ratio seen 2026-11-07 (150,000 zats -> about 21,056,715 lamports).
+  async onrampSolQuote(body) {
+    await wait(300)
+    if (!/[?&]onramp=/.test(location.href)) throw new ApiError(404, 'not_available')
+    const inn = BigInt(body.amountZats)
+    const out = inn * 140n + 56715n
+    onrampStart = Date.now()
+    return { asset: 'sol', depositAddress: 't1asbZ2aQhQHAtxBG26wEWpPbHNNccx2pS6', amountInZats: body.amountZats, expectedOutLamports: String(out), minOutLamports: String(out - out / 100n), deadline: new Date(Date.now() + 3600_000).toISOString(), timeEstimateSeconds: 454, private: true }
+  },
+  async onrampSolStatus() {
+    await wait(150)
+    const t = Date.now() - onrampStart
+    if (t < 4000) return { asset: 'sol', state: 'waiting', receivedLamports: null, refundedZats: null, solanaTx: null }
+    if (t < 12000) return { asset: 'sol', state: 'processing', receivedLamports: null, refundedZats: null, solanaTx: null }
+    if (/[?&]onramp=refund/.test(location.href)) return { asset: 'sol', state: 'refunded', receivedLamports: null, refundedZats: '140000', solanaTx: null }
+    return { asset: 'sol', state: 'done', receivedLamports: '21056715', refundedZats: null, solanaTx: '5'.repeat(88) }
+  },
+  async onrampQuote(body) {
+    await wait(300)
+    if (!/[?&]onramp=/.test(location.href)) throw new ApiError(404, 'not_available')
+    const inn = BigInt(body.amountZats)
+    onrampStart = Date.now()
+    return { depositAddress: 't1asbZ2aQhQHAtxBG26wEWpPbHNNccx2pS6', amountInZats: body.amountZats, expectedOutZats: String(inn - 22432n), minOutZats: String(inn - inn / 100n - 22432n), feeZats: '22432', mint: 'A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS', deadline: new Date(Date.now() + 3600_000).toISOString(), timeEstimateSeconds: 452 }
+  },
+  async onrampStatus() {
+    await wait(150)
+    const t = Date.now() - onrampStart
+    if (t < 4000) return { state: 'waiting', receivedZats: null, refundedZats: null, solanaTx: null }
+    if (t < 12000) return { state: 'processing', receivedZats: null, refundedZats: null, solanaTx: null }
+    if (/[?&]onramp=refund/.test(location.href)) return { state: 'refunded', receivedZats: null, refundedZats: '960000', solanaTx: null }
+    // ?onramp=withheld: done, but the private service gave no amount or transaction and Solana showed nothing yet
+    if (/[?&]onramp=withheld/.test(location.href)) return { state: 'done', receivedZats: null, refundedZats: null, solanaTx: null, detailsWithheld: true }
+    return { state: 'done', receivedZats: '977547', refundedZats: null, solanaTx: '5'.repeat(88) }
+  },
+  // Mock only, with ?offramp=1: the sell-back quote and a swap that walks waiting -> processing -> done over about 12 s (?offramp=refund ends refunded). Status hides the Zcash txid and amount, like the private route. Without the flag, 404.
+  async offrampInfo() {
+    if (!/[?&]offramp=/.test(location.href)) throw new ApiError(404, 'not_available')
+    return { minZats: '150000', maxZats: '1000000000', recommendedZats: '1000000', withdrawFeeZats: '32000', slippageBps: 100, private: true }
+  },
+  async offrampQuote(body) {
+    await wait(300)
+    if (!/[?&]offramp=/.test(location.href)) throw new ApiError(404, 'not_available')
+    const inn = BigInt(body.amountZats)
+    offrampStart = Date.now()
+    return { depositAddress: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', amountInZats: body.amountZats, expectedOutZats: String(inn - 32000n), minOutZats: String(inn - inn / 100n - 32000n), feeZats: '32000', deadline: new Date(Date.now() + 3600_000).toISOString(), timeEstimateSeconds: 135, txBase64: 'AA==' }
+  },
+  async offrampStatus() {
+    await wait(150)
+    const t = Date.now() - offrampStart
+    if (t < 4000) return { state: 'waiting', sentZats: null, refundedZats: null, zcashTx: null }
+    if (t < 12000) return { state: 'processing', sentZats: null, refundedZats: null, zcashTx: null }
+    return /[?&]offramp=refund/.test(location.href)
+      ? { state: 'refunded', sentZats: null, refundedZats: '960000', zcashTx: null }
+      : { state: 'done', sentZats: null, refundedZats: null, zcashTx: null }
+  },
+  // Mock only, with ?xmoney=1 (and a Noir-connected creator): the X Money claim. The swap walks waiting -> processing -> done over about 12 s
+  // (?xmoney=refund ends refunded); prepare returns the documented approve + deposit pair on Base; finalize answers with a listed order.
+  async xmoneyInfo() {
+    if (!/[?&]xmoney=/.test(location.href)) throw new ApiError(404, 'not_available')
+    return { minZats: '150000', maxZats: '1000000000', gasZats: '50000', slippageBps: 100, minGasWei: '200000000000000', chainId: 8453, usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', escrow: '0x777777779d229cdf3110e9de47943791c26300ef', usOnly: true }
+  },
+  async xmoneyClaimQuote(body) {
+    await wait(300)
+    if (!/[?&]xmoney=/.test(location.href)) throw new ApiError(404, 'not_available')
+    if (!/^@?[A-Za-z0-9_]{1,15}$/.test(body.handle)) throw new ApiError(400, 'bad_handle')
+    const c = findCoin(body.mint)
+    if ((c.creatorWallet ?? c.creator) !== body.wallet) throw new ApiError(403, 'not_creator')
+    xmoneyStart = Date.now()
+    const deadline = new Date(Date.now() + 15 * 60_000).toISOString()
+    const handle = body.handle.replace(/^@/, '')
+    // A real transaction the creator key signs as fee payer (mockSend checks the signature), like the other claims.
+    return {
+      txBase64: unsignedTx(body.wallet, `xmoney ${c.symbol} ${handle}`), kind: 'curve', claimedZats: '1050000', handle, baseAddress: body.baseAddress,
+      legs: [
+        { leg: 'usdc', depositAddress: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', amountInZats: '1000000', expectedOut: '9580167', minOut: '9484365', decimals: 6, amountInUsd: '9.60', amountOutUsd: '9.58', deadline, timeEstimateSeconds: 135 },
+        { leg: 'eth', depositAddress: '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin', amountInZats: '50000', expectedOut: '233000000000000', minOut: '230000000000000', decimals: 18, amountInUsd: '0.48', amountOutUsd: '0.47', deadline, timeEstimateSeconds: 135 },
+      ],
+    }
+  },
+  async xmoneyStatus() {
+    await wait(150)
+    const t = Date.now() - xmoneyStart
+    if (t < 4000) return { state: 'waiting', deliveredOut: null, refundedZats: null, baseTx: null }
+    if (t < 12000) return { state: 'processing', deliveredOut: null, refundedZats: null, baseTx: null }
+    return /[?&]xmoney=refund/.test(location.href)
+      ? { state: 'refunded', deliveredOut: null, refundedZats: '1000000', baseTx: null }
+      : { state: 'done', deliveredOut: '9580167', refundedZats: null, baseTx: '0x' + '5'.repeat(64) }
+  },
+  async xmoneyPrepare(body) {
+    await wait(400)
+    if (!/^@?[A-Za-z0-9_]{1,15}$/.test(body.handle)) throw new ApiError(400, 'bad_handle')
+    // Real-shaped calldata (the page decodes it before signing): approve(escrow, amountUsdc) on Base USDC, then createDeposit on the escrow.
+    const word = (v: bigint | string) => BigInt(v).toString(16).padStart(64, '0')
+    return {
+      txs: [
+        { to: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', data: '0x095ea7b3' + word('0x777777779d229cdf3110e9de47943791c26300ef') + word(body.amountUsdc), value: '0', chainId: 8453 },
+        { to: '0x777777779d229cdf3110e9de47943791c26300ef', data: '0x1abcbe63' + word(32n) + '0'.repeat(256), value: '0', chainId: 8453 },
+      ],
+      steps: [{ kind: 'approve', description: 'Let Peer move the USDC' }, { kind: 'createDeposit', description: 'Open the cash order' }],
+      handle: body.handle.replace(/^@/, ''), baseAddress: body.baseAddress, amountUsdc: body.amountUsdc,
+    }
+  },
+  async xmoneyFinalize(txHash) {
+    await wait(600)
+    return { depositId: '42', txHash, order: { status: 'active' }, explain: 'Order listed; waiting for a buyer to pay your X handle.' }
+  },
+  async xmoneyOrder(depositId) {
+    await wait(200)
+    if (depositId !== '42') throw new ApiError(404, 'order_not_found')
+    return { depositId, order: { status: 'active' }, explain: 'Order listed; waiting for a buyer to pay your X handle.' }
+  },
+  async xmoneyWithdrawPrepare(depositId) {
+    await wait(300)
+    if (depositId !== '42') throw new ApiError(404, 'order_not_found')
+    return { depositId, txs: [{ to: '0x777777779d229cdf3110e9de47943791c26300ef', data: '0x33289a46' + BigInt(depositId).toString(16).padStart(64, '0'), value: '0', chainId: 8453 }], steps: [{ kind: 'withdrawDeposit', description: 'Take the USDC back' }] }
+  },
   async treasury() {
     await wait()
     const last = Math.floor(Date.now() / EPOCH_MS) * EPOCH_MS
@@ -736,6 +877,10 @@ export const mock: Api = {
     }
   },
   async epochs() { await wait(); return { epochs: empty() ? [] : epochs() } },
+  // The demo has no chain: a typed creator share, and the claim-to-Zcash quote, are answered with the same refusal the pad gives when it is not set up for them.
+  async customConfig(_input: { creator: string; feeTier: number; creatorPct: number }): Promise<never> { await wait(); throw new ApiError(503, 'custom_config_unavailable') },
+  async registerCustomConfig(_input: { configId: string; feeTier: number; creatorPct: number }): Promise<never> { await wait(); throw new ApiError(503, 'custom_config_unavailable') },
+  async offrampClaimQuote(_body: { mint: string; wallet: string; zcashAddress: string }): Promise<never> { await wait(); throw new ApiError(503, 'offramp_unavailable') },
   async faucet() {
     await wait()
     if (/[?&]faucet=(dry|race)/.test(location.href)) throw new ApiError(503, 'faucet_unavailable')

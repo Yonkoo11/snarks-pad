@@ -8,7 +8,7 @@
   // (pot === null) gets no slip rather than a slab of dashes.
   let { coin, pot, treasury, now, rate, yourCut = null }: { coin: CoinDetail; pot: Pot | null | undefined; treasury: Treasury | null; now: number; rate: number | null; yourCut?: bigint | null } = $props()
 
-  const nextAt = $derived(pot && pot.nextPayoutAt !== null ? pot.nextPayoutAt : treasury?.nextEpochAt ?? null)
+  const nextAt = $derived(treasury?.nextEpochAt ?? pot?.nextPayoutAt ?? null)
   const nextDue = $derived(nextAt !== null && Date.parse(nextAt) - now <= 0)
   const lastAt = $derived(pot?.lastPayout?.at ?? treasury?.lastEpochAt ?? null)
   const everyH = $derived(treasury?.cadence ? Math.max(1, Math.round(treasury.cadence.roundEveryMs / 3_600_000)) : null)

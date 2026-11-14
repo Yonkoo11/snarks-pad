@@ -28,7 +28,7 @@ import {
 import { loadKeeperKeypair } from "../keeper";
 import * as db from "../db";
 import type { ClaimKind, CoinRow } from "../db";
-import { coinTier } from "./read";
+import { coinCreatorPct, coinTier } from "./read";
 import { reviewedTier } from "./reviewed";
 
 export interface ClaimId {
@@ -53,6 +53,12 @@ export type ClaimBuilder = () => Promise<ClaimParts>;
 
 export type Advance = { sig: string } | { pending: string };
 
+/** One claim a batch round collects before any transaction is made: the coin's claim id and how to build it. */
+export interface RoundItem {
+  id: ClaimId;
+  build: ClaimBuilder;
+}
+
 export interface FeeClaimer {
   /** The address written into the DBC config and the DAMM v2 partner position: a keypair's key or a vault PDA. */
   readonly publicKey: PublicKey;
@@ -63,6 +69,14 @@ export interface FeeClaimer {
    * row persisted in claim_progress.
    */
   advance(id: ClaimId, build: ClaimBuilder): Promise<Advance>;
+  /**
+   * Batch rounds only (a Squads claimer with PAD_CLAIM_BATCH=1): puts every item of the round into ONE proposal before
+   * the per-coin advance() loop, so the owner approves once. A claimer without it proposes one claim at a time, and
+   * claimCoinFees never starts a NEW claim while this is set (an item the batch left out waits for the next round).
+   */
+  prepareRound?(epochId: string, items: RoundItem[]): Promise<void>;
+  /** Batch rounds only: after the coin loop, closes a finished batch's accounts to recover their rent. */
+  finishRound?(epochId: string): Promise<void>;
   /** Called once a claim is confirmed and measured: housekeeping that needs no approval (a Squads claimer closes the finished proposal to recover its rent). */
   settle?(id: ClaimId): Promise<void>;
 }
@@ -97,17 +111,25 @@ export async function isExpiredAndUnlanded(sig: string, lastValidBlockHeight: nu
 export async function signAndPersist(
   id: ClaimId, tx: Transaction, extra: Keypair[], phase: db.ClaimPhase, ref: string | null, persist: "insert" | "replace",
 ): Promise<{ sig: string; raw: Buffer; lastValidBlockHeight: number }> {
+  const signed = await signWithKeeper(tx, extra);
+  const row = { ...id, sig: signed.sig, rawTx: signed.raw.toString("base64"), lastValidBlockHeight: signed.lastValidBlockHeight };
+  if (persist === "insert") {
+    // The insert is ON CONFLICT DO NOTHING: a row that already exists means another step of this claim is in flight and
+    // THIS signed transaction must never be broadcast (two proposals, or two batch slots, for one coin).
+    if (!db.recordClaimSigned({ ...row, phase, ref })) throw new Error(`claim ${id.kind} of ${id.mint} in ${id.epochId} already has a transaction in flight; not signing another`);
+  } else db.replaceClaimTx({ ...row, phase });
+  return signed;
+}
+
+/** Signs a keeper-paid transaction with a fresh blockhash (plus any extra signers) without touching the DB. */
+export async function signWithKeeper(tx: Transaction, extra: Keypair[] = []): Promise<{ sig: string; raw: Buffer; lastValidBlockHeight: number }> {
   const keeper = loadKeeperKeypair();
   const { blockhash, lastValidBlockHeight } = await getConnection().getLatestBlockhash("confirmed");
   tx.feePayer = keeper.publicKey;
   tx.recentBlockhash = blockhash;
   tx.partialSign(keeper, ...extra.filter((k) => !k.publicKey.equals(keeper.publicKey)));
   const sig = bs58.encode(tx.signature!);
-  const raw = Buffer.from(tx.serialize());
-  const row = { ...id, sig, rawTx: raw.toString("base64"), lastValidBlockHeight };
-  if (persist === "insert") db.recordClaimSigned({ ...row, phase, ref });
-  else db.replaceClaimTx({ ...row, phase });
-  return { sig, raw, lastValidBlockHeight };
+  return { sig, raw: Buffer.from(tx.serialize()), lastValidBlockHeight };
 }
 
 /** Option A of plan 4 "Key custody": a local keypair (the keeper's own) is the fee claimer. */
@@ -234,7 +256,7 @@ export function dammPositionFeeBuilder(coin: CoinRow, claimer: FeeClaimer): Clai
     const keeper = loadKeeperKeypair().publicKey;
     const dammPool = new PublicKey(coin.dammPool!);
     const pool = await cp.fetchPoolState(dammPool);
-    const positions = await cp.getUserPositionByPool(dammPool, claimer.publicKey);
+    const positions = requirePositions(coin, await cp.getUserPositionByPool(dammPool, claimer.publicKey));
     const tx = new Transaction();
     for (const p of positions) {
       const claim = await cp.claimPositionFee2({
@@ -256,30 +278,47 @@ async function hasUnclaimedTradingFee(coin: CoinRow): Promise<boolean> {
   return BigInt(current.partnerQuoteFee.toString()) >= config.epoch.minClaimZats || !current.partnerBaseFee.isZero();
 }
 
+/**
+ * A graduated coin always has the partner's permanently locked position on its pool, so an empty position list is an
+ * incomplete read (the token-account scan behind it answers [] on a bad RPC reply), not "nothing to claim". Mainnet
+ * 2026-10-30 16:21 UTC: SNARKS read [] once and the round recorded it as claimed 0 while 1.16 ZEC sat in the pool;
+ * throwing instead leaves the coin unrecorded, so the next resume retries it.
+ */
+export function requirePositions<T>(coin: CoinRow, positions: T[]): T[] {
+  if (positions.length === 0) {
+    throw new Error(`no locked position found for the fee claimer on pool ${coin.dammPool} of ${coin.mint}: incomplete read, will retry`);
+  }
+  return positions;
+}
+
 async function hasUnclaimedPositionFee(coin: CoinRow, claimer: FeeClaimer): Promise<boolean> {
   const cp = getCpAmm();
   const dammPool = new PublicKey(coin.dammPool!);
   const pool = await cp.fetchPoolState(dammPool);
-  const positions = await cp.getUserPositionByPool(dammPool, claimer.publicKey);
+  const positions = requirePositions(coin, await cp.getUserPositionByPool(dammPool, claimer.publicKey));
   const quoteIsA = pool.tokenAMint.equals(config.solana.dbc.quoteMint);
   const accrued = positions.reduce((sum, p) => {
     const fee = getUnClaimLpFee(pool, p.positionState);
     return sum + BigInt((quoteIsA ? fee.feeTokenA : fee.feeTokenB).toString());
   }, 0n);
-  return accrued >= config.epoch.minClaimZats;
+  const due = accrued >= config.epoch.minClaimZats;
+  // A position fee judged not due is logged with its amount: a 0 here with heavy trading on the pool is a read problem, not
+  // "nothing accrued" (SNARKS 2026-10-30 16:21 UTC left no trace of why its 1.16 ZEC was skipped).
+  if (!due) console.error(`damm position fee of ${coin.mint} not due: ${accrued} zats accrued across ${positions.length} position(s), minimum ${config.epoch.minClaimZats}`);
+  return due;
 }
 
 /**
  * The partner's surplus: 80% of (quote_reserve - migration threshold), less the
  * creator's `creator_trading_fee_percentage` of that (state/virtual_pool.rs:1130-1151;
- * all of it is ours on the 1% tier, whose creator share is 0), payable once, once the curve is complete. Measured on
+ * all of it is ours on a config with creator share 0, such as the first 1% setup), payable once, once the curve is complete. Measured on
  * the local validator, a curve filled by partial-fill buys ends 1 raw unit
  * over the threshold, so the surplus is 0 and no claim (and no owner approval)
  * is worth making; the claim runs only when the amount is positive.
  */
-/** `creator_trading_fee_percentage` of the config the coin launched on (0 for the 1% tier). */
+/** `creator_trading_fee_percentage` of the config the coin launched on (0 on the first 1% setup). */
 function creatorPercentageOf(coin: CoinRow): number {
-  return reviewedTier(coinTier(coin))?.creatorFeePercentage ?? 0;
+  return coinCreatorPct(coin);
 }
 
 async function hasPartnerSurplus(coin: CoinRow): Promise<boolean> {
@@ -301,22 +340,51 @@ async function hasPartnerSurplus(coin: CoinRow): Promise<boolean> {
  * a claim for it was already started this epoch: then it is resumed first.
  * Throws ClaimPending if a kind is waiting on an approval.
  */
-export async function claimCoinFees(epochId: string, coin: CoinRow, claimer: FeeClaimer): Promise<bigint> {
-  const steps: { kind: ClaimKind; build: ClaimBuilder; due: () => Promise<boolean> }[] = [
-    { kind: "trading", build: tradingFeeBuilder(coin, claimer), due: () => hasUnclaimedTradingFee(coin) },
-  ];
-  if (coin.dammPool) {
+export interface ClaimStep {
+  kind: ClaimKind;
+  build: ClaimBuilder;
+  /** Whether the chain holds anything for this kind right now (read once, before a claim is started). */
+  due: () => Promise<boolean>;
+}
+
+/** The claim kinds a coin can have this round, in claim order: trading fee, the DAMM v2 position fee once migrated, the partner surplus. */
+export function collectClaimSteps(coin: CoinRow, claimer: FeeClaimer): ClaimStep[] {
+  const steps: ClaimStep[] = [{ kind: "trading", build: tradingFeeBuilder(coin, claimer), due: () => hasUnclaimedTradingFee(coin) }];
+  // A coin whose creator holds 100% of the fees locked 100% of the liquidity to the creator: the vault has no position on the pool, and looking for one would fail every round.
+  if (coin.dammPool && coinCreatorPct(coin) < 100) {
     steps.push({ kind: "damm_position", build: dammPositionFeeBuilder(coin, claimer), due: () => hasUnclaimedPositionFee(coin, claimer) });
   }
   // The surplus is payable as soon as the curve is complete, which is before
   // the migration transaction lands; reconcileMigration runs first, so by now
   // the coin is migrated or the curve is not full.
   steps.push({ kind: "surplus", build: surplusBuilder(coin, claimer), due: () => hasPartnerSurplus(coin) });
+  return steps;
+}
+
+/**
+ * The claims of one coin that are due, not held, and have no row yet: what a batch round puts into its proposal.
+ * A row that already exists is not an item; advance() resumes it.
+ */
+export async function dueClaimItems(epochId: string, coin: CoinRow, claimer: FeeClaimer): Promise<RoundItem[]> {
+  const items: RoundItem[] = [];
+  for (const s of collectClaimSteps(coin, claimer)) {
+    if (db.getClaimProgress(epochId, coin.mint, s.kind)) continue;
+    if (config.epoch.heldClaimKinds.has(s.kind)) continue;
+    if (!(await s.due())) continue;
+    items.push({ id: { epochId, mint: coin.mint, kind: s.kind }, build: s.build });
+  }
+  return items;
+}
+
+export async function claimCoinFees(epochId: string, coin: CoinRow, claimer: FeeClaimer): Promise<bigint> {
   let total = 0n;
-  for (const s of steps) {
+  for (const s of collectClaimSteps(coin, claimer)) {
     const started = db.getClaimProgress(epochId, coin.mint, s.kind);
     // A held kind stays in the pool this round (config.epoch.heldClaimKinds), unless its claim already started.
     if (!started && config.epoch.heldClaimKinds.has(s.kind)) continue;
+    // A batch claimer only resumes rows its prepareRound made: a claim it left out (not viable, or found after the
+    // batch was activated) waits for the next round instead of becoming a per-coin proposal.
+    if (!started && claimer.prepareRound) continue;
     if (!started && !(await s.due())) continue;
     total += await runClaim(epochId, coin.mint, s.kind, s.build, claimer);
   }

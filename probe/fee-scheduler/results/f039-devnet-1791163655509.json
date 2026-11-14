@@ -1,0 +1,80 @@
+{
+  "probe": "F-039",
+  "cluster": "devnet",
+  "startedAt": "2026-10-05T01:27:20.411Z",
+  "payer": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+  "config": "4GioHb2U13AVLjy2jM3BBzKkTGnWm3c3absDG7jx1aVq",
+  "quoteMint": "8vgDTeBhT4Fqq7AcXY5v9M7DzT6tR7npN2hCwYWmgfsY",
+  "idl": {
+    "initialize_virtual_pool_with_token2022": "not in IDL",
+    "transfer_pool_creator": "not in IDL",
+    "claim_creator_trading_fee": "not in IDL"
+  },
+  "negative": {
+    "stranger": "DGgbxVbMeyoCrB1syEKP7uCSPEAQ2N8n1C1dosuqNSEC",
+    "n1": {
+      "metas": {
+        "creator (stranger)": {
+          "isSigner": true,
+          "isWritable": false
+        },
+        "payer": {
+          "isSigner": true,
+          "isWritable": true
+        }
+      },
+      "serializeError": "Signature verification failed.",
+      "rpcError": "Simulation failed. "
+    },
+    "n2": {
+      "ok": false,
+      "err": "{\"InstructionError\":[0,{\"Custom\":3010}]}",
+      "log": "Program log: AnchorError caused by account: creator. Error Code: AccountNotSigner. Error Number: 3010. Error Message: The given account did not sign."
+    }
+  },
+  "p1": {
+    "sig": "4TUG9mRaXp3BwgESqzVcqSv88MmkXsRVwjjU9mwRKDajnTsMwyV9cSsBxCS7D6MeWHKTgARzeU7QghB9ixoFWT9o",
+    "pool": "HWfT2m7doWDcd3Sg1rDzavFNb1kJ7n7bBTrFUXNqHggv",
+    "baseMint": "EiKYxqUD711xWg2TVFsrPZQrL9UU6sPy9zP2G7g9k65x",
+    "creatorKey": "F5Qy2MZMDPcoocD4JbqX3CqMz8SAjMMna3vR8bbWyWiq",
+    "poolCreatorOnChain": "F5Qy2MZMDPcoocD4JbqX3CqMz8SAjMMna3vR8bbWyWiq",
+    "creatorIsTheCoSigner": true,
+    "creatorLamports": 0,
+    "payerLamportsPaid": 9687320,
+    "claimByPayer": {
+      "claimer": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+      "ok": false,
+      "err": "{\"InstructionError\":[0,{\"Custom\":6053}]}",
+      "log": "Program log: AnchorError thrown in programs/dynamic-bonding-curve/src/access_control.rs:38. Error Code: Unauthorized. Error Number: 6053. Error Message: Not permit to do this action."
+    },
+    "claimByCreator": {
+      "claimer": "F5Qy2MZMDPcoocD4JbqX3CqMz8SAjMMna3vR8bbWyWiq",
+      "ok": true,
+      "err": null,
+      "log": null
+    }
+  },
+  "p2": {
+    "sig": "48797jQZkhcsMKbrWuQz9j7AP5nzsyZYLKrV58ScwiKcMG8m2ZVbSQvwvTmEKfwUJj1nVhKdYahYuTfHtjUY6cLu",
+    "pool": "DjahSf8FgUh7i76gpTih1iUCULe4BeRvnA67j4yTGw6P",
+    "baseMint": "FMMAwZuZDBmghihhHKm1mWEptsWzdqM8BLT9Tj8p5uMp",
+    "receiver": "97hv7o3UkYc8WD2hHku791zbSXrY8uA2KihKHGWAPFq4",
+    "poolCreatorOnChain": "97hv7o3UkYc8WD2hHku791zbSXrY8uA2KihKHGWAPFq4",
+    "creatorIsTheReceiver": true,
+    "receiverLamports": 0,
+    "instructionsInTx": 4,
+    "claimByLauncher": {
+      "claimer": "FV3vJxFDbusRKefLmRaXStzfyi5yzf6JiTVPcZYpiKo9",
+      "ok": false,
+      "err": "{\"InstructionError\":[0,{\"Custom\":6053}]}",
+      "log": "Program log: AnchorError thrown in programs/dynamic-bonding-curve/src/access_control.rs:38. Error Code: Unauthorized. Error Number: 6053. Error Message: Not permit to do this action."
+    },
+    "transferBackToSelfByOldCreator": {
+      "ok": false,
+      "err": "{\"InstructionError\":[0,{\"Custom\":6036}]}",
+      "log": "Program log: AnchorError caused by account: new_creator. Error Code: InvalidNewCreator. Error Number: 6036. Error Message: Invalid new creator."
+    }
+  },
+  "lamportsSpent": 19369640,
+  "finishedAt": "2026-10-05T01:27:35.509Z"
+}

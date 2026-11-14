@@ -16,7 +16,7 @@ export function payoutIcs(nextAt: string): string {
     `DTSTART:${stamp(start)}`,
     `DTEND:${stamp(end)}`,
     'SUMMARY:SNARKS pad payout round',
-    "DESCRIPTION:The round claims the pools' fees and pays holders. Every round is on https://snarks.fun/#/payouts",
+    "DESCRIPTION:The round claims the pools' fees and pays holders. Every round is on https://snarks.fun//payouts",
     'END:VEVENT',
     'END:VCALENDAR',
     '',

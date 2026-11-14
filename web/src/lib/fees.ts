@@ -29,3 +29,14 @@ export function sharesFromPolicy(p: FeePolicy, feeBps = 100, creatorBps = 2000):
   const holders = p.holdersShareOfFeeBps ?? Math.floor((claimed * p.holdersShareOfClaimedBps) / 10_000)
   return { feeBps, holdersBps: holders, teamBps: claimed - holders, creatorBps, meteoraBps: p.meteoraShareOfFeeBps }
 }
+
+/** A share of the whole fee as a percent of the trade itself, in thousandths with trailing zeros trimmed: 6% fee x 500 bps = "0.3". Integer maths, no float noise. */
+export function pctOfTrade(feeBps: number, shareBps: number): string {
+  const thousandths = Math.round((feeBps * shareBps) / 1000)
+  return String(thousandths / 1000)
+}
+
+/** A share of the fee as a percent of the fee: 1000 bps = "10". */
+export function pctOfFee(shareBps: number): string {
+  return String(Math.round(shareBps / 10) / 10)
+}

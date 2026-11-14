@@ -1,0 +1,24 @@
+# zebrad 6.4.2, regtest, local only. miner_address is injected at start via
+# ZEBRA_MINING__MINER_ADDRESS (the operator wallet's Orchard-bearing UA).
+[network]
+network = "Regtest"
+listen_addr = "127.0.0.1:18344"
+initial_testnet_peers = []
+
+[network.testnet_parameters.activation_heights]
+NU5 = 1
+NU6 = 1
+"NU6.1" = 1
+"NU6.2" = 1
+"NU6.3" = 1
+
+[state]
+ephemeral = true
+
+[rpc]
+listen_addr = "127.0.0.1:18232"
+indexer_listen_addr = "127.0.0.1:18230"
+enable_cookie_auth = false
+
+[mining]
+internal_miner = false

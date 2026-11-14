@@ -1,0 +1,6 @@
+{"dry":false,"swapType":"EXACT_INPUT","slippageTolerance":100,
+ "originAsset":"1cs_v1:sol:spl:A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS","depositType":"ORIGIN_CHAIN",
+ "destinationAsset":"nep141:zec.omft.near","amount":"400000",
+ "refundTo":"CbfCkp5tJGPXdkF92WhkH24ZaEXVBkpExfobUZtRd5vN","refundType":"ORIGIN_CHAIN",
+ "recipient":"u15dm8smzu5tnx4vuqzvty2dmv4eqwpd5s6wedtg8kfhhpscc05j9092aqn8gkumjmk3dyekxrdxee020q6w6myar3hf34luzjlys9x0cfq3fcnaxqt2r2pswwt7ag6e7l8jp3yzjn2evyar5jn23wjnscj2fpvrctqemfrhvs2m354a7p266cy30ysvhk8hpwc49wqfzfgcg8ujqusup",
+ "recipientType":"DESTINATION_CHAIN","deadline":"2026-09-30T22:05:57Z"}

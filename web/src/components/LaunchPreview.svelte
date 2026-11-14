@@ -5,11 +5,12 @@
 
   // The card a creator watches while filling the Launch form: how the coin will look (picture, name, ticker) and the facts of this launch that are
   // fixed for good, one fact to a row (owner review 2026-10-05: a row that says two things is talking too much). Every fact is read from the tier the
-  // creator picked (GET /tiers); a fact the engine does not send is a dash, and while the menu loads each value is a placeholder. Nothing here is typed in as a number.
-  let { name, symbol, description, imageSrc, tier, loading }: {
-    name: string; symbol: string; description: string; imageSrc: string; tier: Tier | null; loading: boolean
+  // creator picked (GET /tiers); a fact the engine does not send is a dash, and while the menu loads each value is a placeholder. Nothing here is typed in as a number,
+  // except the creator's own share: when the form sends a custom share with the launch (creatorPct, a whole percent), the To you and To holders rows follow it.
+  let { name, symbol, description, imageSrc, tier, loading, creatorPct = null }: {
+    name: string; symbol: string; description: string; imageSrc: string; tier: Tier | null; loading: boolean; creatorPct?: number | null
   } = $props()
-  const facts = $derived(tier ? factsOfTier(tier) : null)
+  const facts = $derived(tier ? factsOfTier(tier, creatorPct) : null)
   const graduation = $derived(tier ? graduationText(tier) : null)
   const liquidity = $derived(tier ? liquidityText(tier.liquidity) : null)
   const win = $derived(tier ? windowRowOfTier(tier) : null)

@@ -11,7 +11,8 @@
   import ConcRule from './ConcRule.svelte'
   import Prov from './Prov.svelte'
 
-  const { coin, pot, now }: { coin: Coin; pot: Pot | null | undefined; now: number } = $props()
+  // `nextAt` is the treasury's next round; the pot's own time can lag behind it, so it is only the fallback
+  const { coin, pot, nextAt = null, now }: { coin: Coin; pot: Pot | null | undefined; nextAt?: string | null; now: number } = $props()
 
   let extras = $state<RowExtras | null>(null)
   const mint = $derived(coin.mint) // a primitive: the effect below is not re-run when the page hands over a fresh coin object
@@ -75,7 +76,7 @@
   </div>
   <div>
     <dt class="label">Round pays in<Prov label="round countdown" src="The pad API's next payout time for this coin" note="A round that finds nothing to claim still ends the countdown." {now} /></dt>
-    <dd class="mono">{pot?.nextPayoutAt ? countdown(pot.nextPayoutAt, now) : '–'}</dd>
+    <dd class="mono">{(nextAt ?? pot?.nextPayoutAt) ? countdown((nextAt ?? pot?.nextPayoutAt)!, now) : '–'}</dd>
   </div>
 </dl>
 

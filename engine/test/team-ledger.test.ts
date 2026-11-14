@@ -1,5 +1,5 @@
 // Owner policy 2026-10-02 through the real runEpoch, the real local validator and the real regtest treasury: holders
-// get 12.5% of each claim (policy of 2026-10-12), the team 87.5%, and the team share first pays the cost of delivering opted-in holders'
+// get 31.25% of each claim (policy of 2026-10-31), the team 68.75%, and the team share first pays the cost of delivering opted-in holders'
 // rewards shielded. Money paths get fault injection: a swap that fails, one that is refunded, a crash while the swap
 // is out, a team transfer signed but never broadcast, one that already landed.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
@@ -142,7 +142,7 @@ describe.if(LIVE)("the team share and the delivery cost, through runEpoch", () =
     const c = Keypair.generate();
     db.upsertOptin(b.publicKey.toBase58(), UA_B);
     db.upsertOptin(c.publicKey.toBase58(), UA_C);
-    const CLAIMED = 36_000_000n; // team 31,500,000; holders 4,500,000; each of three equal holders 1,500,000
+    const CLAIMED = 14_400_000n; // team 9,900,000; holders 4,500,000; each of three equal holders 1,500,000
     await fundKeeper(CLAIMED);
     const swap = fakeSwap({ keep: 37_000n }); // the swap keeps 37,000 (withdraw fee and spread)
 
@@ -150,8 +150,8 @@ describe.if(LIVE)("the team share and the delivery cost, through runEpoch", () =
     const epoch = out.epoch!;
     const e = db.getEpoch(epoch.id)!;
 
-    expect(e.harvestedZats).toBe("36000000");
-    expect(e.teamGrossZats).toBe("31500000");
+    expect(e.harvestedZats).toBe("14400000");
+    expect(e.teamGrossZats).toBe("9900000");
     expect(e.deliveryReserveZats).toBe("77000"); // 32,000 withdraw + 5,000 x 3 Zcash + 1% of 3,000,000
     expect(swap.submits).toEqual([3_000_000n + 77_000n]); // the holders' shielded total plus the reserve, in ONE swap
     // Full share for the opted-in holders: the cost came out of the team's reserve, not out of them.
@@ -159,10 +159,10 @@ describe.if(LIVE)("the team share and the delivery cost, through runEpoch", () =
     expect(shieldedAmount(epoch.id, c.publicKey.toBase58())).toBe(1_500_000n);
     expect(await zecOf(a.publicKey)).toBe(1_500_000n);
     // The ledger: cost 37,000 swap + 15,000 Zcash fee estimate = 52,000 of the 69,500 reserved; 17,500 is native ZEC left for the team.
-    expect(e).toMatchObject({ deliveryCostZats: "52000", teamNativeZats: "25000", teamSolanaZats: "31423000", holderShortfallZats: "0", status: "ok" });
-    expect(epochSplit(e)).toMatchObject({ holdersZats: "4500000", teamZats: "31500000", deliveryCostZats: "52000", teamNetZats: "31448000" });
+    expect(e).toMatchObject({ deliveryCostZats: "52000", teamNativeZats: "25000", teamSolanaZats: "9823000", holderShortfallZats: "0", status: "ok" });
+    expect(epochSplit(e)).toMatchObject({ holdersZats: "4500000", teamZats: "9900000", deliveryCostZats: "52000", teamNetZats: "9848000" });
     // Every zat of the claim is accounted for: holders + team net + delivery cost.
-    expect(4_500_000n + 31_448_000n + 52_000n).toBe(CLAIMED);
+    expect(4_500_000n + 9_848_000n + 52_000n).toBe(CLAIMED);
   }, 300_000);
 
   test("CAP: when the team share is smaller than the delivery cost, the team pays all it has and the shielded holders bear the rest, pro rata", async () => {
@@ -199,7 +199,7 @@ describe.if(LIVE)("the team share and the delivery cost, through runEpoch", () =
     const b = Keypair.generate();
     const a = Keypair.generate();
     db.upsertOptin(b.publicKey.toBase58(), UA_B);
-    const CLAIMED = 32_000_000n; // team 28,000,000; holders 4,000,000; A 2,000,000, B 2,000,000
+    const CLAIMED = 12_800_000n; // team 8,800,000; holders 4,000,000; A 2,000,000, B 2,000,000
     await fundKeeper(CLAIMED);
     const swap = fakeSwap({ reject: true });
 
@@ -210,10 +210,10 @@ describe.if(LIVE)("the team share and the delivery cost, through runEpoch", () =
     expect(e.status).toBe("ok");
     expect(await zecOf(b.publicKey)).toBe(0n); // never paid on Solana (audit S6, product decision 2)
     expect(db.getCarry(b.publicKey.toBase58(), "shielded")).toBe(2_000_000n); // carried in full
-    expect(e).toMatchObject({ deliveryCostZats: "0", teamNativeZats: "0", teamSolanaZats: "28000000", holderShortfallZats: "0" });
+    expect(e).toMatchObject({ deliveryCostZats: "0", teamNativeZats: "0", teamSolanaZats: "8800000", holderShortfallZats: "0" });
     // A second run changes nothing: the delivery was resolved once.
     await runEpoch(swap, async () => {});
-    expect(db.getEpoch(epoch.id)).toMatchObject({ teamSolanaZats: "28000000", deliveryCostZats: "0" });
+    expect(db.getEpoch(epoch.id)).toMatchObject({ teamSolanaZats: "8800000", deliveryCostZats: "0" });
     expect(await zecOf(b.publicKey)).toBe(0n); // still nothing on the public rail; the carry is planned by the next shielded round
     expect(db.getCarry(b.publicKey.toBase58(), "shielded")).toBe(2_000_000n);
   }, 300_000);
@@ -223,15 +223,16 @@ describe.if(LIVE)("the team share and the delivery cost, through runEpoch", () =
     const a = Keypair.generate();
     const b = Keypair.generate();
     db.upsertOptin(b.publicKey.toBase58(), UA_B);
-    const CLAIMED = 32_000_000n;
+    const CLAIMED = 12_800_000n;
     await fundKeeper(CLAIMED);
     const swap = fakeSwap({ status: { status: "returned" } });
 
     const epoch = (await runEpoch(swap, claimOf(CLAIMED, [holder(a, 50n), holder(b, 50n)]))).epoch!;
-    expect(db.getEpoch(epoch.id)).toMatchObject({ swapState: "returned_to_keeper", teamSolanaZats: "28000000", deliveryCostZats: "0" });
+    expect(db.getEpoch(epoch.id)).toMatchObject({ swapState: "returned_to_keeper", teamSolanaZats: "8800000", deliveryCostZats: "0" });
     expect(await zecOf(b.publicKey)).toBe(0n); // carried, not paid on Solana (audit S6, product decision 2)
     expect(db.getCarry(b.publicKey.toBase58(), "shielded")).toBe(2_000_000n);
-    await runEpoch(swap, async () => {});
+    // Solana-only follow-up: since 4e1ccc9 a plain run would open a carry-only round for the opted-in carry and swap it too (S6 decision 2: carry waits for the shielded round).
+    await runEpoch(swap, async () => {}, { includeShielded: false });
     expect(await zecOf(b.publicKey)).toBe(0n);
     expect(db.getCarry(b.publicKey.toBase58(), "shielded")).toBe(2_000_000n);
     expect(swap.submits.length).toBe(1);
@@ -242,12 +243,13 @@ describe.if(LIVE)("the team share and the delivery cost, through runEpoch", () =
     const a = Keypair.generate();
     const b = Keypair.generate();
     db.upsertOptin(b.publicKey.toBase58(), UA_B);
-    const CLAIMED = 32_000_000n; // team 28,000,000; holders 4,000,000
+    const CLAIMED = 12_800_000n; // team 8,800,000; holders 4,000,000
     await fundKeeper(CLAIMED);
     const swap = fakeSwap({ keep: 40_000n, failStatusOnce: true }); // the status call after submit throws (a crash/timeout)
 
     const first = await runEpoch(swap, claimOf(CLAIMED, [holder(a, 50n), holder(b, 50n)])).catch((e) => e as Error);
-    const id = db.listEpochs()[0]!.id;
+    // Find this run's epoch by its parked swap, not by date: holder-samples leaves an epoch dated 2090 in the shared test database.
+    const id = db.listEpochs().find((x) => x.swapState === "submitted")!.id;
     expect(first).toBeInstanceOf(Error); // the crash surfaced
     let e = db.getEpoch(id)!;
     expect(e.swapState).toBe("submitted"); // durable before the crash
@@ -271,7 +273,7 @@ describe.if(LIVE)("the team share and the delivery cost, through runEpoch", () =
     const a = Keypair.generate();
     const b = Keypair.generate();
     db.upsertOptin(b.publicKey.toBase58(), UA_B);
-    const CLAIMED = 32_000_000n; // team 28,000,000; holders 4,000,000 (A 2,000,000, B 2,000,000)
+    const CLAIMED = 12_800_000n; // team 8,800,000; holders 4,000,000 (A 2,000,000, B 2,000,000)
     await fundKeeper(CLAIMED);
     const pending = fakeSwap({ status: { status: "pending", note: "waiting" } });
 
@@ -284,7 +286,7 @@ describe.if(LIVE)("the team share and the delivery cost, through runEpoch", () =
     const settled = { ...fakeSwap({}), status: async (): Promise<SwapSettlement> => ({ status: "settled", amountOutZats: 2_000_000n + reserve - 40_000n }) };
     await runEpoch(settled, async () => {}); // the deposit was made by the first run; this one only polls
     const e = db.getEpoch(id)!;
-    expect(e.teamSolanaZats).toBe((28_000_000n - reserve).toString());
+    expect(e.teamSolanaZats).toBe((8_800_000n - reserve).toString());
     const row = db.getPayouts(id).find((p) => p.kind === "team")!;
     expect(row.amountZats).toBe(e.teamSolanaZats!); // swept: only the Solana part, never the reserve that was in the swap
     expect(await zecOf(teamWallet)).toBe(BigInt(e.teamSolanaZats!));
@@ -300,10 +302,10 @@ describe.if(LIVE)("the team's Solana ZEC: held by default, swept to TEAM_WALLET 
     const before = db.teamTotals();
     const id = (await runEpoch(fakeSwap({}), claimOf(1_000_000n, [holder(a, 1n)]))).epoch!.id;
     expect(db.getPayouts(id).map((p) => p.kind)).toEqual(["solana"]); // only the holder
-    expect(await zecOf(a.publicKey)).toBe(125_000n);
+    expect(await zecOf(a.publicKey)).toBe(312_500n);
     const after = db.teamTotals();
-    expect(after.grossZats - before.grossZats).toBe(875_000n);
-    expect(after.heldInKeeperZats - before.heldInKeeperZats).toBe(875_000n);
+    expect(after.grossZats - before.grossZats).toBe(687_500n);
+    expect(after.heldInKeeperZats - before.heldInKeeperZats).toBe(687_500n);
     expect(after.sweptZats).toBe(before.sweptZats);
     expect((await getTreasuryView()).team).toMatchObject({ wallet: null, heldInKeeperZats: after.heldInKeeperZats.toString() });
   }, 120_000);
@@ -313,19 +315,19 @@ describe.if(LIVE)("the team's Solana ZEC: held by default, swept to TEAM_WALLET 
     team.wallet = null;
     const a = Keypair.generate();
     await fundKeeper(2_000_000n);
-    await runEpoch(fakeSwap({}), claimOf(1_000_000n, [holder(a, 1n)])); // 875,000 held
+    await runEpoch(fakeSwap({}), claimOf(1_000_000n, [holder(a, 1n)])); // 687,500 held
     const held = db.teamUnplannedZats();
-    expect(held).toBeGreaterThanOrEqual(875_000n);
+    expect(held).toBeGreaterThanOrEqual(687_500n);
 
     const teamWallet = Keypair.generate().publicKey;
     team.wallet = teamWallet.toBase58();
     const id = (await runEpoch(fakeSwap({}), claimOf(1_000_000n, [holder(a, 1n)]))).epoch!.id;
     const row = db.getPayouts(id).find((p) => p.kind === "team")!;
-    expect(BigInt(row.amountZats)).toBe(held + 875_000n); // the backlog and this epoch's share
-    expect(await zecOf(teamWallet)).toBe(held + 875_000n);
+    expect(BigInt(row.amountZats)).toBe(held + 687_500n); // the backlog and this epoch's share
+    expect(await zecOf(teamWallet)).toBe(held + 687_500n);
     expect(db.teamUnplannedZats()).toBe(0n);
     await runEpoch(fakeSwap({}), async () => {}); // nothing left to send
-    expect(await zecOf(teamWallet)).toBe(held + 875_000n);
+    expect(await zecOf(teamWallet)).toBe(held + 687_500n);
   }, 300_000);
 
   async function signedTeamTransfer(teamWallet: PublicKey, amount: bigint) {
@@ -404,7 +406,7 @@ describe.if(LIVE)("the API shows the split and never a per-recipient number", ()
     expect(withTeam.split).toHaveProperty("deliveryCostZats");
     expect(withTeam.split).toHaveProperty("teamNetZats");
     const t = (await (await handleRequest(new Request("http://x/api/treasury"))).json()) as { policy: Record<string, number>; team: Record<string, string | null> };
-    expect(t.policy).toEqual({ holdersShareOfClaimedBps: 1250, teamShareOfClaimedBps: 8750, meteoraShareOfFeeBps: 2000 });
+    expect(t.policy).toEqual({ holdersShareOfFeeBps: 2500, holdersShareOfClaimedBps: 3125, teamShareOfClaimedBps: 6875, meteoraShareOfFeeBps: 2000 });
     expect(Object.keys(t.team).sort()).toEqual(["deliveryCostZats", "grossZats", "heldInKeeperZats", "nativeZats", "sweptZats", "wallet"]);
   });
 });

@@ -87,33 +87,47 @@ describe('graduation and liquidity, in true words', () => {
   })
 })
 
-// The five tiers as GET /tiers sends them (engine/src/dbc/tiers.ts): Meteora keeps 20% of the fee, the creator takes a share of the rest and the pad
-// splits what it claims 12.5/87.5 between holders and the team (policy of 2026-10-12). engine/test/tiers-view.test.ts checks these against the engine itself.
+// A tier in the shape GET /tiers sends (engine/src/dbc/tiers.ts): Meteora keeps 20% of the fee, the creator takes a share of the rest, and holders get 25% of
+// the whole fee on every tier (what is left of the pad's 80% above a 68.75% creator share), the team the rest (policy of 2026-11-01). The splits used below are
+// made-up values that exercise the printing; the live tiers' numbers are checked against the engine itself in engine/test/tiers-view.test.ts.
 const tier = (feeBps: number, creatorShareBps: number, holderShareBps: number, postGraduationFeeBps = feeBps): Tier => ({
   feeBps, available: true, postGraduationFeeBps, roundTripCostBps: 0, meteoraShareBps: 2000, creatorShareBps, holderShareBps,
   teamShareBps: 8000 - creatorShareBps - holderShareBps, claimedShareBps: 8000 - creatorShareBps,
 })
 
 describe('the facts of a tier', () => {
-  test('the 1% tier: holders get 10% of the fee, and the creator gets none', () => {
+  test('a tier with no creator share: the holders row prints, the creator row is absent', () => {
     const f = factsOfTier(tier(100, 0, 1000))
     expect(f.fee).toBe('1%')
     expect(f.holdersShare).toBe('10%')
     expect(f.creatorShare).toBeNull()
   })
 
-  test('the 4% tier: the creator has 60% of the fee, holders 2.5%', () => {
+  test('a tier with a creator share prints both rows as percent of the fee', () => {
     const f = factsOfTier(tier(400, 6000, 250))
     expect(f.fee).toBe('4%')
     expect(f.creatorShare).toBe('60%')
     expect(f.holdersShare).toBe('2.5%')
   })
 
-  test('the 6% tier keeps its odd decimals (1.7% to holders, 66.4% to the creator); the 10% tier\'s pool still charges 6%, rising to about 7.2%, where the pages say it', () => {
+  test('odd decimals keep one place (1.7% to holders, 66.4% to the creator); a graduated pool at 6% prints as rising to about 7.2%, where the pages say it', () => {
     const six = factsOfTier(tier(600, 6640, 170))
     expect(six.holdersShare).toBe('1.7%')
     expect(six.creatorShare).toBe('66.4%')
     expect(feeLabel({ feeBps: 1000, stage: 'graduated', postGraduationFeeBps: 600 })).toBe('6%, rising to about 7.2% when trading is volatile')
+  })
+
+  test('a share typed on the form replaces the tier split, the way the line under the field works it out (2026-11-13: the card said 60% while the line said 80%)', () => {
+    const all = factsOfTier(tier(400, 6000, 250), 100)
+    expect(all.creatorShare).toBe('80%')
+    expect(all.holdersShare).toBe('0%')
+    expect(all.holdersOfTrade).toBe('0%')
+    const none = factsOfTier(tier(400, 6000, 250), 0)
+    expect(none.creatorShare).toBeNull()
+    expect(none.holdersShare).toBe('25%')
+    expect(none.holdersOfTrade).toBe('1%')
+    expect(factsOfTier(tier(400, 6000, 250), 69).holdersShare).toBe('24.8%')
+    expect(factsOfTier(tier(400, 6000, 250), null).creatorShare).toBe('60%')
   })
 
   test('a share is printed with one decimal at most', () => {

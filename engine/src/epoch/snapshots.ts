@@ -1,17 +1,16 @@
 // Holder snapshots against sniping (audit O-1). A reward weight read at one predictable moment can be bought
 // just before it and sold just after it. Instead the keeper takes N samples at random times inside the epoch
 // window (one random instant inside each of N equal slices, from the OS CSPRNG), the epoch run adds one more
-// at claim time, and a holder's weight is the MINIMUM balance it showed across all of them. A holder that was
-// absent from any sample weighs nothing.
+// at claim time. Owner policy 2026-10-14: a holder's weight is its balance at claim (payout) time alone
+// (rewardWeights). The owner runs payouts at unannounced times and the site shows no countdown, so the payout
+// itself is the unpredictable check. The balance is read once, before the claim goes on chain, and kept for that claim
+// (engine.ts weightsForClaim): a claim waiting for a Squads approval is public, and a read at its completion could be bought.
 //
-// Why the minimum and not a time-weighted average: the samples are sparse, so a time-weighted figure needs an
-// assumption about what happened between them (an attacker picks the assumption that favors it), and it would
-// pay a partial share for a short stay. The minimum needs no assumption: it is the least the holder provably
-// held at N instants it could not predict. The price is stated, not hidden: a wallet that buys in the middle
-// of a window earns nothing for that window (it is paid in full from the next), and one that sells part of its
-// stack is paid on what it kept. Stratifying (one instant per slice) bounds the gap between samples, so the
-// shortest stay that is seen by every sample is nearly the whole window, which an attacker's 2% round trip
-// cannot pay for.
+// Until 2026-10-14 the weight was the minimum across every sample, which paid a mid-window buyer nothing for that
+// window. The owner chose to favour buyers: a wallet that holds at the payout is paid in full. The price, stated:
+// the server's own schedule (GET /treasury nextEpochAt) is still published by the API, so a round run on that
+// schedule rather than by the owner can be bought just before and sold just after. The random samples still gate
+// the claim (minWindowSamples) and are kept in the database.
 //
 // A sample whose chain reads failed is NOT a taken sample (S4-02). A read that fails because the chain cannot be reached (an RPC 429, a timeout, the RPC
 // guard's open breaker: src/rpcGuard.ts) leaves its instant due for that coin and tells the keeper, which backs off and tries again; an instant is
@@ -38,7 +37,15 @@ export function drawSnapshotTimes(startMs: number, endMs: number, count: number,
 }
 
 /**
- * The reward weights: per wallet the least balance across every sample, dropping a wallet missing from any
+ * The reward weights (owner policy 2026-10-14): per wallet its balance now (at claim/payout time), dropping every owner
+ * in `exclude`. The window's samples do not weigh; they only gate the claim (minWindowSamples). Pure.
+ */
+export function rewardWeights(now: Holder[], exclude: ReadonlySet<string> = new Set()): Holder[] {
+  return minimumBalanceHolders([now], exclude);
+}
+
+/**
+ * Per wallet the least balance across every sample, dropping a wallet missing from any
  * sample and every owner in `exclude` (the exclusion set at epoch time, which may be newer than the samples).
  * Pure. No samples means no holders.
  */

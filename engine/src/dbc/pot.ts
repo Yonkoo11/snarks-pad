@@ -15,7 +15,8 @@ import { NEXT_EPOCH_AT_META } from "../ledger";
 import { makeTtlMemo } from "../util/memo";
 import { expectedFeeClaimer } from "./config";
 import { STATS_MAX_AGE_MS } from "./marketStats";
-import { makeReadCache } from "./read";
+import { coinCreatorPct, coinTier, makeReadCache } from "./read";
+import { teamShareOfClaimBps } from "./tiers";
 
 export const POT_MAX_AGE_MS = Number(process.env.PAD_POT_MAX_AGE_MS ?? 10_000);
 
@@ -75,9 +76,9 @@ export function clearPotCaches(): void {
 }
 
 /** The pot view from what was read: the accrued fee split the way an epoch splits what it claims, the next round's time and the last payout. */
-export function buildPot(accrued: Accrued, nextPayoutAt: string | null, lastPayout: LastPayout | null): PotView {
+export function buildPot(accrued: Accrued, tierBps: number, nextPayoutAt: string | null, lastPayout: LastPayout | null, creatorPct?: number): PotView {
   const total = accrued.curve + accrued.pool;
-  const { holders, team } = splitClaim(total, config.epoch.team.shareBps);
+  const { holders, team } = splitClaim(total, teamShareOfClaimBps(tierBps, config.epoch.team.shareBps, creatorPct));
   return {
     accruedZats: total.toString(),
     holdersZats: holders.toString(),
@@ -90,7 +91,7 @@ export function buildPot(accrued: Accrued, nextPayoutAt: string | null, lastPayo
 }
 
 export async function potOf(coin: CoinRow): Promise<PotView> {
-  return buildPot(await accruedFees(coin), db.getMeta(NEXT_EPOCH_AT_META), lastPayouts.get().get(coin.mint) ?? null);
+  return buildPot(await accruedFees(coin), coinTier(coin), db.getMeta(NEXT_EPOCH_AT_META), lastPayouts.get().get(coin.mint) ?? null, coinCreatorPct(coin));
 }
 
 /** GET /api/pot: the pots of every coin the board lists, added up: what is waiting for holders across the pad right now. */
@@ -110,37 +111,63 @@ export interface PadPotView {
 export const PAD_POT_MAX_AGE_MS = Number(process.env.PAD_PAD_POT_MAX_AGE_MS ?? 30_000);
 
 /** The sum of what was read; the oldest read dates it. Every coin unread is counted, never guessed. All unread = nothing to show, so the caller answers 503. */
-export function buildPadPot(read: Accrued[], unread: number, nextPayoutAt: string | null, nowMs: number = Date.now()): PadPotView {
+export function buildPadPot(read: Array<Accrued & { tierBps: number; creatorPct?: number }>, unread: number, nextPayoutAt: string | null, nowMs: number = Date.now()): PadPotView {
   if (read.length === 0 && unread > 0) throw new Error(`the pad's pot: none of ${unread} coins could be read`);
-  const total = read.reduce((sum, a) => sum + a.curve + a.pool, 0n);
-  const { holders, team } = splitClaim(total, config.epoch.team.shareBps);
+  // Each coin is split at its own tier's team share, then added up (the shares differ by tier).
+  let total = 0n, holders = 0n, team = 0n;
+  for (const a of read) {
+    const coinTotal = a.curve + a.pool;
+    const split = splitClaim(coinTotal, teamShareOfClaimBps(a.tierBps, config.epoch.team.shareBps, a.creatorPct));
+    total += coinTotal; holders += split.holders; team += split.team;
+  }
   const oldest = read.reduce((t, a) => Math.min(t, a.readAtMs), nowMs);
   return { accruedZats: total.toString(), holdersZats: holders.toString(), teamZats: team.toString(), coins: read.length, unread, nextPayoutAt, asOf: new Date(oldest).toISOString() };
 }
 
 async function readPadPot(coins: CoinRow[]): Promise<PadPotView> {
-  const results = await Promise.allSettled(coins.map((c) => accruedFees(c)));
-  const read = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  for (const [i, r] of results.entries()) if (r.status === "rejected") console.error(`[pot] ${coins[i]!.mint} not read: ${(r.reason as Error)?.message ?? r.reason}`);
+  // One coin at a time: all coins at once overran the RPC pacer's queue, so pot reads failed as `paced` and starved launches of their chain turns.
+  const results: PromiseSettledResult<Accrued>[] = [];
+  for (const c of coins) results.push(...(await Promise.allSettled([accruedFees(c)])));
+  const read: Array<Accrued & { tierBps: number; creatorPct: number }> = [];
+  for (const [i, r] of results.entries()) {
+    try {
+      if (r.status === "rejected") throw r.reason;
+      read.push({ ...r.value, tierBps: coinTier(coins[i]!), creatorPct: coinCreatorPct(coins[i]!) }); // throws when the coin's setup is not recorded: that coin is unread, not the whole pot
+    } catch (e) {
+      console.error(`[pot] ${coins[i]!.mint} not read: ${(e as Error)?.message ?? e}`);
+    }
+  }
   return buildPadPot(read, results.length - read.length, db.getMeta(NEXT_EPOCH_AT_META));
 }
 
 let padPotKept: { atMs: number; coins: string; value: Promise<PadPotView> } | null = null;
 
-/** The pad's pot for `coins` (the board's launched coins), read at most once per PAD_POT_MAX_AGE_MS for the same list; a failed read is not kept. */
+/** The last pot that was read in full, for the same coin list: served while a fresh read runs or fails (2026-10-28: /api/pot was a 503 for good once the
+ * per-coin reads, one at a time, outgrew the route's 4 s deadline on a slow RPC). */
+let padPotLastGood: { coins: string; value: PadPotView } | null = null;
+
+/** The pad's pot for `coins` (the board's launched coins), read at most once per PAD_POT_MAX_AGE_MS for the same list. Once a read has succeeded, a later
+ * one that is due runs in the background and the last good pot is served meanwhile; a failed read is not kept. */
 export function padPotOf(coins: CoinRow[], now: number = Date.now()): Promise<PadPotView> {
   const key = coins.map((c) => c.mint).join(",");
   if (padPotKept && padPotKept.coins === key && now - padPotKept.atMs < PAD_POT_MAX_AGE_MS && now >= padPotKept.atMs) return padPotKept.value;
   const value = readPadPot(coins);
   const kept = { atMs: now, coins: key, value };
   padPotKept = kept;
-  value.catch(() => {
-    if (padPotKept === kept) padPotKept = null;
-  });
+  value.then(
+    (v) => {
+      padPotLastGood = { coins: key, value: v };
+    },
+    () => {
+      if (padPotKept === kept) padPotKept = null;
+    },
+  );
+  if (padPotLastGood && padPotLastGood.coins === key) return Promise.resolve(padPotLastGood.value);
   return value;
 }
 
 /** For tests: forget the kept pad pot. */
 export function clearPadPot(): void {
   padPotKept = null;
+  padPotLastGood = null;
 }

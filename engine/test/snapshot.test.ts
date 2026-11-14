@@ -283,9 +283,9 @@ describe.if(LIVE)("the snapshot through runEpoch and the real chain", () => {
     expect(res.status).toBe(200);
     const rows = ((await res.json()) as { rows: { mint: string; shareZats: string; salt: string; commitment: string }[] }).rows;
     expect(rows.length).toBe(1);
-    expect(rows[0]!.shareZats).toBe("1500000"); // 4,000,000 claimed: holders 3,000,000, half is theirs
+    expect(rows[0]!.shareZats).toBe("625000"); // 4,000,000 claimed on a creator-0 coin: holders get 25% of the whole fee = 31.25% of the claim (a0cf586), 1,250,000, half is theirs (was 75%)
     expect(snap.coins[0]!.shielded.commitments).toContain(rows[0]!.commitment); // it opens a commitment that is in the published file
-    expect(commitment(id, rows[0]!.mint, rows[0]!.salt, shielded.publicKey.toBase58(), 1_500_000n)).toBe(rows[0]!.commitment);
+    expect(commitment(id, rows[0]!.mint, rows[0]!.salt, shielded.publicKey.toBase58(), 625_000n)).toBe(rows[0]!.commitment);
 
     expect((await open(shielded, n1)).status).toBe(400); // the nonce was spent
     const forged = await open(shielded, await nonce(shielded), a); // signed by someone else

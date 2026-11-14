@@ -37,9 +37,11 @@ __HOSTS__ {
 		}
 	}
 
-	# The static site (hash router: no history fallback needed).
+	# The static site. Pages are real paths (/coin/<mint>), so any path that is not a file falls back to index.html and the app reads the path.
+	# Old #/ links never reach the server (the browser keeps the part after # to itself); the app upgrades them on load.
 	handle {
 		root * __WEB__
+		try_files {path} /index.html
 		file_server
 	}
 
@@ -47,6 +49,13 @@ __HOSTS__ {
 		output file /var/log/caddy/__LOGNAME__-access.log {
 			roll_size 20MiB
 			roll_keep 10
+			roll_keep_for 168h
+		}
+		# Visitor addresses are cut to a network (/24, /48) before they reach the file; the engine's own rate limits still see the full address.
+		format filter {
+			request>remote_ip ip_mask 24 48
+			request>client_ip ip_mask 24 48
+			request>headers>X-Forwarded-For delete
 		}
 	}
 }

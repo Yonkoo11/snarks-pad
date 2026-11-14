@@ -1,0 +1,49 @@
+CERTIK SECURITY AUDIT CREDITS (closes tonight, 11:59 pm PDT = 06:59 UTC Oct 13)
+Fill the [square brackets] yourself. Delete any line you don't want public.
+
+PROJECT NAME
+SNARKS pad
+
+PROJECT DESCRIPTION (copy everything between the two lines)
+----------------------------------------
+SNARKS pad is a launchpad on Meteora's Dynamic Bonding Curve where every coin trades against ZEC on Solana, and part of every trading fee pays the coin's holders in ZEC. Holders who opt in are paid in their own shielded Zcash wallet.
+
+The problem: since August, memecoins on Solana have paid ZEC to about 86,000 wallets, and almost none of it reached Zcash. It sits on Solana in public, because moving it means a swap and a fee every payday, which nobody does for small amounts. The pad swaps once for all opted-in holders and sends one shielded transaction, so the public sees the batch, not who got what. Target users are memecoin holders who want their rewards private, and launchers who want a reason for holders to stay.
+
+What to audit: there is no custom Solana program. The pad runs on Meteora DBC, Meteora DAMM v2 and Squads, which I'm not asking you to audit. The risk sits in the off-chain engine, TypeScript on Bun, about 15,700 lines in engine/src. It builds the pool configs and every launch and trade transaction, co-signs next to the user's wallet, claims fees through a 2-of-3 Squads vault, samples holders six times per round at random moments, builds the payout batches, swaps Solana ZEC to native ZEC through NEAR 1Click, and sends the shielded Orchard payout. If your scope is on-chain programs only, tell me and I'll step aside.
+
+Mainnet: already live on Solana mainnet since early October. Six coins have launched, four by other wallets, and one has graduated to DAMM v2. Two payout rounds have run; on October 12 the pad paid 47 holder wallets. The amounts are small so far (about 0.031 ZEC on Solana, 0.0018 ZEC shielded), which is why now is the cheap time for an outside review. All review so far has been mine: five internal rounds with tooling and tests against the real Meteora and Squads programs on a local validator.
+
+Roadmap, next 6 to 12 months:
+- October 14: third payout round, and the real counts (opt-ins, buyers, trades, ZEC paid shielded) published.
+- Late October: offer shielded delivery to one outside coin that already pays holders in ZEC, as an opt-in rail on their payouts.
+- November: move the hot treasury to FROST threshold custody, or publish why not.
+- After that: open the payout engine to any coin that wants to pay holders privately, and get listed on trading terminals (every launch already carries a fixed signer so terminals can attribute it).
+
+Team: dr. alex, solo founder, builds everything. X @snarkspad, GitHub Yonkoo11. [Full-time or part-time? Write it honestly, e.g. "part-time alongside my medical internship".]
+
+Funding: bootstrapped. No outside money raised and not raising right now. No token sale planned beyond the coins launched on the pad.
+
+Best contact for a scoping call: Telegram @thafa_11, or [your email].
+----------------------------------------
+
+PROJECT GITHUB LINK
+https://github.com/Yonkoo11/snarks-pad
+
+PROJECT WEBSITE
+https://snarks.fun
+
+PROJECT X LINK
+https://x.com/snarkspad
+
+PITCH DECK OR LOOM/VIDEO
+[paste the same pitch video link you used on Colosseum]
+
+SUBMITTED TO COLOSSEUM?
+Yes
+
+LINK TO COLOSSEUM PROJECT
+https://colosseum.com/arena/projects/snarks-pad
+
+LINK TO YOUR COLOSSEUM PROFILE
+[open Colosseum, click your avatar, copy the profile link]

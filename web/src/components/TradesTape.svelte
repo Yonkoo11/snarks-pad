@@ -52,7 +52,7 @@
     <div class="rows">
       {#each shown as t (t.sig)}
         {#if compact}
-          <a class="row" class:new={fresh.has(t.sig)} href="#/coin/{t.mint}">
+          <a class="row" class:new={fresh.has(t.sig)} href="/coin/{t.mint}">
             <span class="side caps {t.side}">{t.side}</span>
             <span class="mono sym">${t.symbol}</span>
             <span class="mono amt">{zec(t.amountZec)} ZEC{#if tag(t)}<span class="tg">{tag(t)}</span>{/if}</span>
@@ -88,14 +88,15 @@
     padding: var(--s-2) 0; border-bottom: 1px solid var(--line); font-size: var(--t-14); color: inherit; text-decoration: none;
   }
   /* the home tape is 320px wide: side, coin, amount (with a dev or you tag), age; the wallet itself is on the coin page. Each row is a 44px link. */
-  .compact .row { grid-template-columns: 40px auto 1fr auto; gap: var(--s-2); min-height: 44px; padding: 4px 0; }
+  .compact .row { grid-template-columns: 36px auto 1fr auto; gap: var(--s-2); min-height: 28px; padding: 0 var(--s-1); font-family: var(--f-mono); font-size: var(--t-12); font-variant-numeric: tabular-nums; }
   .compact .sym, .compact .amt, .compact .when { white-space: nowrap; }
   .compact .amt { display: inline-flex; gap: var(--s-1); align-items: center; }
   /* a trade that arrived after the page loaded slides in once; the rows already on screen do not move */
   .row.new { animation: trow-in var(--d-row) var(--ease) 1; }
   @keyframes trow-in { from { opacity: 0; transform: translateY(-8px); } }
   .side { font-weight: 700; font-size: var(--t-12); letter-spacing: .06em; }
-  .side.sell { color: var(--ink-3); }
+  .side.buy { color: var(--up); }
+  .side.sell { color: var(--down); }
   .sym { font-weight: 500; }
   .who { display: inline-flex; gap: var(--s-1); align-items: center; }
   .tg { font-family: var(--f-body); font-size: var(--t-12); font-weight: 700; color: var(--paper); background: var(--ink); border-radius: var(--r-full); padding: 0 6px; letter-spacing: .02em; }

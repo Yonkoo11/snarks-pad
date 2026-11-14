@@ -1,0 +1,631 @@
+{
+  "cluster": "devnet",
+  "at": "2026-09-30T22:03:45.719Z",
+  "squadsProgram": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+  "dbcProgram": "dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN",
+  "results": {
+    "multisigCreateSig": "5CjDxSzTXHxKY39H957Fm9Zk31MrbrKVNocVF4VcjKyjY5bQnA2cEhRu633QeuGvUs3wBsj9py4mTCGhfoYjKy9A",
+    "feeClaimerOnConfigIsVault": true,
+    "proposalStatusAfterAOnly": "Active",
+    "claim1": {
+      "name": "claim1-K",
+      "transactionIndex": "1",
+      "proposalStatusBeforeExecute": "Approved",
+      "executeSig": "65WJGkkGrreZ4oUZ2rcUZUfh56QDMZSbPjPiKWmJY4dWHKAaTYQun3wdGdG6rGpxgjDwzG56w4xsbRKXUCpTC48J",
+      "receivedQuoteRaw": "3030707",
+      "lamportsByWalletBeforeRentRefund": {
+        "K": -6161880,
+        "A": -5000,
+        "B": -5000
+      },
+      "lamportsByWalletNetAfterClose": {
+        "K": -6161880,
+        "A": 6146880,
+        "B": -5000,
+        "payer": -5000
+      }
+    },
+    "storedMessageContainsKeeperQuoteAta": true,
+    "storedMessageContainsAttackerQuoteAta": false,
+    "redirectAttemptSwappedAccount": true,
+    "redirectTest": {
+      "attackerReceived": "0",
+      "keeperReceived": "1483816"
+    },
+    "configChange1Index": "3",
+    "claim3": {
+      "name": "claim3-K2",
+      "transactionIndex": "4",
+      "proposalStatusBeforeExecute": "Approved",
+      "executeSig": "t5AmKr5byDvaX9LAjexbumwitgArez2P7yhwZsbbPWYSfkUCeHwgshGr61syG3QTrGkYvE2zZ3nxXpBAFXkPmgX",
+      "receivedQuoteRaw": "1520104",
+      "lamportsByWalletBeforeRentRefund": {
+        "K2": -6161880,
+        "A": -5000,
+        "B": -5000
+      },
+      "lamportsByWalletNetAfterClose": {
+        "K2": -6161880,
+        "A": 6146880,
+        "B": -5000,
+        "payer": -5000
+      }
+    },
+    "claim4": {
+      "name": "claim4-K3-vote",
+      "transactionIndex": "6",
+      "proposalStatusBeforeExecute": "Approved",
+      "executeSig": "kL1A9R6hDcC3BUEYQC9UXjCm4XWBXTHTg1yARwdEF6g7ekcZd7Cvbc3H6fgKDxHZYdexgRbzkvEFx6fFPRRZ2XX",
+      "receivedQuoteRaw": "1544514",
+      "lamportsByWalletBeforeRentRefund": {
+        "K3": -6166880,
+        "A": -5000
+      },
+      "lamportsByWalletNetAfterClose": {
+        "K3": -6166880,
+        "A": 6146880,
+        "payer": -5000
+      }
+    },
+    "migrateSig": "5DqgqSqm2yMFShyKh7DjFqY3cCN9tJ8Cnz6ioNQHXhDoPoyGwkLdJeQPdfQ4PqJiBUFnRQ6wfaun5asoHq6GpTzE",
+    "dammPositionsOwnedByVault": 1,
+    "claimDamm": {
+      "name": "claim5-DAMM-K3-vote",
+      "transactionIndex": "7",
+      "proposalStatusBeforeExecute": "Approved",
+      "executeSig": "28A3EB95zgyLsA7uLry2D89pBL5wwg9yUQbX3yP1kdirzmQDd1Wxymy6Fmtfjim6R5P8i4W4RiwjvNwA7ynsxaxK",
+      "receivedQuoteRaw": "399999",
+      "lamportsByWalletBeforeRentRefund": {
+        "K3": -6253240,
+        "A": -5000
+      },
+      "lamportsByWalletNetAfterClose": {
+        "K3": -6253240,
+        "A": 6233240,
+        "payer": -5000
+      }
+    }
+  },
+  "vault": "4T43jbmkTZSHnxtZMAFfuivjx9bSuN9NPznttoFEqWJw",
+  "multisig": "CT9NoY8tWGU6uoMVVJkm2T5EjzrzHs3e9gAx5bsdtVjY",
+  "membersAtStart": {
+    "threshold": 2,
+    "members": [
+      {
+        "key": "JvWFBzBGpX95tyPeUKt7XYGGKVaKAe3AE6wxeNSQiuB",
+        "mask": 7
+      },
+      {
+        "key": "2xK12dXKSArWorEftvBHvQ31LwD1V1cHDfg6fgcmxTui",
+        "mask": 5
+      },
+      {
+        "key": "9sL7FnfjNfkDwncDaUnH3x1SbeekAaESeCumfAiLPko6",
+        "mask": 7
+      }
+    ]
+  },
+  "vaultLamports": 0,
+  "quoteMint": "2k2f15SiCno9PFEeaTe7ZePRmPD2HQFQukv8cqgRYY4L",
+  "config": "9eQAeTWbe31DXPuKaQ4nAAqsk6u1vXhi827eXiX9tPQQ",
+  "pool": "gPa7kSKq1x41bPL72Fe3Zf8Be64PeLESnh5REgzrumY",
+  "baseMint": "71wQ3Cicqvvue7hxgQX1J3a5evVurNd2ofNp8Q2Y8bow",
+  "partnerQuoteFeeBeforeClaim1": "3030707",
+  "membersAfterSwap1": {
+    "threshold": 2,
+    "members": [
+      {
+        "key": "JvWFBzBGpX95tyPeUKt7XYGGKVaKAe3AE6wxeNSQiuB",
+        "mask": 7
+      },
+      {
+        "key": "9sL7FnfjNfkDwncDaUnH3x1SbeekAaESeCumfAiLPko6",
+        "mask": 7
+      },
+      {
+        "key": "EuZhBn29VG4SkV5dKh5zWxScC3EsF4jwqjv7d1WzgKXd",
+        "mask": 5
+      }
+    ]
+  },
+  "membersAfterSwap2": {
+    "threshold": 2,
+    "members": [
+      {
+        "key": "JvWFBzBGpX95tyPeUKt7XYGGKVaKAe3AE6wxeNSQiuB",
+        "mask": 7
+      },
+      {
+        "key": "9sL7FnfjNfkDwncDaUnH3x1SbeekAaESeCumfAiLPko6",
+        "mask": 7
+      },
+      {
+        "key": "AJjQtSvtVjRfptakhsYRDwQ91L9yv2HfVkkpn8AUk4R5",
+        "mask": 7
+      }
+    ]
+  },
+  "curveProgress": 1.000000003,
+  "dammV2Pool": "f1ySR5LK6aAFLPN29CZPPWx9XGZZRJoZyXBti9KuzkV",
+  "steps": [
+    {
+      "label": "multisigCreateV2: A all, B all, K Initiate+Execute, threshold 2",
+      "tag": "setup",
+      "sig": "5CjDxSzTXHxKY39H957Fm9Zk31MrbrKVNocVF4VcjKyjY5bQnA2cEhRu633QeuGvUs3wBsj9py4mTCGhfoYjKy9A",
+      "lamportDelta": {
+        "A": -1833720
+      }
+    },
+    {
+      "label": "T quote ata",
+      "sig": "56Z5QpBdXzrMTKKp2WeGFcs5QHeUDuuYeY1Cyj6EaJZGprUC5K8hVjJWQJhX626iGqAcwE52fkux5Ggnp4N7WUJa",
+      "lamportDelta": {
+        "payer": -5000
+      }
+    },
+    {
+      "label": "createConfig: fee_claimer = Squads vault PDA",
+      "tag": "setup",
+      "sig": "5Xd8uGzHQvMvKXNsmXnsfsmqP4DYW1g5YRxN4incyW9cH9S1b4CBAqQGYx55Zsii3rzP6takn4kBQnmGPVzziwbf",
+      "lamportDelta": {
+        "payer": -5984080
+      }
+    },
+    {
+      "label": "createPool + first buy (T)",
+      "tag": "setup",
+      "sig": "5TMDaqhzqgAgtmZ3gXbdz7qTQquRkEApu6YX5zFntnGLN48ryQX5uMazRdGoeGF5pXTnU35333528ZcXkwVyEt4m",
+      "lamportDelta": {
+        "payer": -8305560,
+        "T": -1513840
+      }
+    },
+    {
+      "label": "trade-1 buy 1 ZEC-unit",
+      "tag": "trade",
+      "sig": "5sKT1QQUaMcbg71dLiCrgCXuw5Ln8MhXtfqG6cTytddCena9S5XuTfpfBK54F58sVgkMxPKSdXM5UTRdb1RhXcgL",
+      "lamportDelta": {
+        "payer": -10000
+      }
+    },
+    {
+      "label": "trade-1 sell 1/5 of holdings",
+      "tag": "trade",
+      "sig": "4fyBTGhoKVFfwPJKxnNTaqGEjHrEa56eaxjPMTbLMf6ogKCT1eAn35FS2Y5QisjsyGEikmWUHNd3GPAE3KjKxqX7",
+      "lamportDelta": {
+        "payer": -10000
+      }
+    },
+    {
+      "label": "create 2xK12d token accounts",
+      "tag": "setup",
+      "sig": "qcUbg3iUWcyDB2ExsxaP1LZ5fUH4ibLKYVogh1bfywSuZiMV8uJG3X2ybSki5PkvL6C6QwryrP16sKAhaMfjqMM",
+      "lamportDelta": {
+        "K": -1518840
+      }
+    },
+    {
+      "label": "claim1-K: vaultTransactionCreate + proposalCreate",
+      "tag": "claim:claim1-K",
+      "sig": "7DpJMyuXHFWLdspB4DfAYTaXQeAJJB2tRuL9HrzqQzjDbHUYKmrjesHXGHevk62oBfGXE61rTz3RsXAc244QwEJ",
+      "lamportDelta": {
+        "K": -6156880
+      }
+    },
+    {
+      "label": "N1 K approves own proposal (K has no Vote)",
+      "tag": "neg",
+      "rejected": true,
+      "message": "Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x1774. \nLogs: \n[\n  \"Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf invoke [1]\",\n  \"Program log: Instruction: ProposalApp",
+      "logLines": [
+        "Program log: AnchorError thrown in programs/squads_multisig_program/src/instructions/proposal_vote.rs:58. Error Code: Unauthorized. Error Number: 6004. Error Message: Attempted to perform an unauthorized action.",
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf failed: custom program error: 0x1774"
+      ]
+    },
+    {
+      "label": "N2 K executes with 0 approvals",
+      "tag": "neg",
+      "rejected": true,
+      "message": "Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x1778. \nLogs: \n[\n  \"Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf invoke [1]\",\n  \"Program log: Instruction: VaultTransa",
+      "logLines": [
+        "Program log: AnchorError thrown in programs/squads_multisig_program/src/instructions/vault_transaction_execute.rs:75. Error Code: InvalidProposalStatus. Error Number: 6008. Error Message: Invalid proposal status.",
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf failed: custom program error: 0x1778"
+      ]
+    },
+    {
+      "label": "claim1-K: approve #1 by A (1 of 2)",
+      "tag": "claim:claim1-K",
+      "sig": "2QXPvVduAf2uUNmRjsvRKKPNZUmT7gdxogLKFivcaJwf6TRBufouf2HexsKsMsnkv6a9aDBAzdZuXHvAztvfAEgr",
+      "lamportDelta": {
+        "A": -5000
+      }
+    },
+    {
+      "label": "N3 K executes with only A approved (1 of 2)",
+      "tag": "neg",
+      "rejected": true,
+      "message": "Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x1778. \nLogs: \n[\n  \"Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf invoke [1]\",\n  \"Program log: Instruction: VaultTransa",
+      "logLines": [
+        "Program log: AnchorError thrown in programs/squads_multisig_program/src/instructions/vault_transaction_execute.rs:75. Error Code: InvalidProposalStatus. Error Number: 6008. Error Message: Invalid proposal status.",
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf failed: custom program error: 0x1778"
+      ]
+    },
+    {
+      "label": "claim1-K: approve #1 by 9sL7Fn",
+      "tag": "claim:claim1-K",
+      "sig": "45xrwrihGfovxRpd8C32qruwzSf4aLLvtMzCE2K2ajC5uktxzCMgHMij7NRS1r1tzZyes8Bgiy2RdERW3GT5fvdz",
+      "lamportDelta": {
+        "B": -5000
+      }
+    },
+    {
+      "label": "claim1-K: vaultTransactionExecute #1 by 2xK12d",
+      "tag": "claim:claim1-K",
+      "sig": "65WJGkkGrreZ4oUZ2rcUZUfh56QDMZSbPjPiKWmJY4dWHKAaTYQun3wdGdG6rGpxgjDwzG56w4xsbRKXUCpTC48J",
+      "lamportDelta": {
+        "K": -5000
+      }
+    },
+    {
+      "label": "close vault tx + proposal #1 (rent back to collector)",
+      "tag": "claim:claim1-K",
+      "sig": "3qsKVqjwD7nxEG3HEkjpFDHumZvpHFqmCdQa7wfAhceKy5yA5MoP1qA5mcLMJRVUWHnPV3Fp38mLzzF7VYUT3bat",
+      "lamportDelta": {
+        "payer": -5000,
+        "A": 6151880
+      }
+    },
+    {
+      "label": "trade-2 buy 1 ZEC-unit",
+      "tag": "trade",
+      "sig": "2pWH78Jhzu86kd1t7HNpvase7UgK8kgNoQKHzAuEn9rvd6FUKwJ4QidhjmL2ypkAbb49GhTEYPmGz8gVABE9g6tG",
+      "lamportDelta": {
+        "payer": -10000
+      }
+    },
+    {
+      "label": "trade-2 sell 1/5 of holdings",
+      "tag": "trade",
+      "sig": "66L6tWDKDASHXCBXB2vD6CSmSQCjNj9wUsSdxtztZR3VRWztdaCWjg18zGHs2D48VmhvXq66quDbKGAoT5vhDdZq",
+      "lamportDelta": {
+        "payer": -10000
+      }
+    },
+    {
+      "label": "claim-redirect-test: vaultTransactionCreate + proposalCreate",
+      "tag": "neg",
+      "sig": "2R4tsdMWghKw2RafpPDE8GJHTvLexk6RJ6CGnR1rQfpNGRmsJrauPPGzaykZ32af4gHmgMXzB43Bs6WbH8EN98Rf",
+      "lamportDelta": {
+        "K": -6156880
+      }
+    },
+    {
+      "label": "claim-redirect-test: approve #2 by JvWFBz",
+      "tag": "neg",
+      "sig": "hhQcc51qjU1QVswkEDzYYwnkko1ysSvCMkdXf6NqSzdH3oB29ABcJuz25cGdryiZCcKtJ38TppMJEFPUYdyQSRv",
+      "lamportDelta": {
+        "A": -5000
+      }
+    },
+    {
+      "label": "claim-redirect-test: approve #2 by 9sL7Fn",
+      "tag": "neg",
+      "sig": "3yTxnaYu8McAS1VF9GNLeN8A5pDSrpFFTJwwWXsMrS9wSvieoBPir58wsZrejCBX1D2rUC5wwfD4mse4hX2jkVxh",
+      "lamportDelta": {
+        "B": -5000
+      }
+    },
+    {
+      "label": "create attacker quote ata",
+      "tag": "neg",
+      "sig": "38kksmat2onmYuwtbzKRnKXoYy5SpfzHsXkb71Z1LF2usVxJU4UFwytKHC8ejUEAmq7KaD8x2ACcJpRbc6n2Wfvz",
+      "lamportDelta": {
+        "payer": -1493440
+      }
+    },
+    {
+      "label": "N4 K executes approved claim with receiver swapped to attacker ATA",
+      "tag": "neg",
+      "rejected": true,
+      "message": "Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x177e. \nLogs: \n[\n  \"Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf invoke [1]\",\n  \"Program log: Instruction: VaultTransa",
+      "logLines": [
+        "Program log: AnchorError thrown in programs/squads_multisig_program/src/utils/executable_transaction_message.rs:79. Error Code: InvalidAccount. Error Number: 6014. Error Message: Invalid account provided.",
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf failed: custom program error: 0x177e"
+      ]
+    },
+    {
+      "label": "claim2 (redirect test, honest execute) by K",
+      "tag": "neg",
+      "sig": "3EcQefq67qzefNAvmo9sQRZJrcBzy81Fqd81Renwwe4TfYgWGHXYCZbu2sDd7T96ReRWUQipW2boNgPac3abFd2",
+      "lamportDelta": {
+        "K": -5000
+      }
+    },
+    {
+      "label": "close vault tx + proposal #2 (rent back to collector)",
+      "tag": "neg",
+      "sig": "533GFyXuv8Cqo1CsSeZzYw62oJHxk6LitLiruT2ytUA6UXZ4eiw5qdqFthzHWoaHnBAoTh24FextfqSRkEmf5HoR",
+      "lamportDelta": {
+        "payer": -5000,
+        "A": 6151880
+      }
+    },
+    {
+      "label": "swap K->K2: configTransactionCreate + proposalCreate",
+      "tag": "config",
+      "sig": "SuVFian4NuEt7hT2f9tj3RKjBEjknu8ajRgfVCbv5JBud4WNtremRhgxufG92hDTtoSCBwCPmxLSsuPAvy3nMUr",
+      "lamportDelta": {
+        "A": -3896280
+      }
+    },
+    {
+      "label": "swap K->K2: approve by JvWFBz",
+      "tag": "config",
+      "sig": "4fiEVtUvNx849o8FEvnfXWw1jtC1mRVp7YnPg7b7Bzm6b5X6obbqF9KNXAGL9HcLbf8FtCpL4ATRFgfYgGyLaaN8",
+      "lamportDelta": {
+        "A": -5000
+      }
+    },
+    {
+      "label": "swap K->K2: approve by 9sL7Fn",
+      "tag": "config",
+      "sig": "2azATVfLuLacikNCtnmQ4V8gEzXHbR8CsWA1X1VbtQfnMyd5WgG4dzkEPNCyPQ3mjEMbbUoT35QUFq5nrz8vqKaU",
+      "lamportDelta": {
+        "B": -5000
+      }
+    },
+    {
+      "label": "swap K->K2: configTransactionExecute",
+      "tag": "config",
+      "sig": "33vUmLQqu1x1oBej3sERtwTPgoaZT5uKhKEK4UDQU94BhpDbR7fA2eHJydZy9hzoa3boMB2ZTPWE5fAy1QUG5W4S",
+      "lamportDelta": {
+        "A": -5000
+      }
+    },
+    {
+      "label": "N5 removed K tries to create a vault transaction",
+      "tag": "neg",
+      "rejected": true,
+      "message": "Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x1775. \nLogs: \n[\n  \"Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf invoke [1]\",\n  \"Program log: Instruction: VaultTransa",
+      "logLines": [
+        "Program log: AnchorError thrown in programs/squads_multisig_program/src/instructions/vault_transaction_create.rs:59. Error Code: NotAMember. Error Number: 6005. Error Message: Provided pubkey is not a member of multisig.",
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf failed: custom program error: 0x1775"
+      ]
+    },
+    {
+      "label": "trade-3 buy 1 ZEC-unit",
+      "tag": "trade",
+      "sig": "2BPPSzVhQycKurchmhz3Hd2btte1WdtzrnFouPfbJb5M3KbXStuqam3YBJW5m5nCUpr8eufVomVS5sF2ooTDK5KS",
+      "lamportDelta": {
+        "payer": -10000
+      }
+    },
+    {
+      "label": "trade-3 sell 1/5 of holdings",
+      "tag": "trade",
+      "sig": "5q1FJqPoRfS79cvDJXpQ6RekrdYEH7ejpEtKr9eL91Zu9YgVLgKmisPNwMVZZYjDd392MTMTZZ42NdmZFpmxMvWv",
+      "lamportDelta": {
+        "payer": -10000
+      }
+    },
+    {
+      "label": "create EuZhBn token accounts",
+      "tag": "setup",
+      "sig": "2dvqFQnM429TVP1ywxLtXK1xtEt8oPd229rFfKgPaoG3og19iEX2ww84eQiFXJ9qUQaB6qWeUJa8WnkWmyorWB6e",
+      "lamportDelta": {
+        "K2": -3007280
+      }
+    },
+    {
+      "label": "claim3-K2: vaultTransactionCreate + proposalCreate",
+      "tag": "claim:claim3-K2",
+      "sig": "5HxYEp3AJ6UVMm5WxBYvKdRn7h6DZpjSmuGmip6bQQiuV2nKtfXsSmtLE9JpVmX9thsWgdMBziszhmZYrMTLc8Rz",
+      "lamportDelta": {
+        "K2": -6156880
+      }
+    },
+    {
+      "label": "claim3-K2: approve #4 by JvWFBz",
+      "tag": "claim:claim3-K2",
+      "sig": "3cJfSmMEwuXXzuhmsyi7yaBNTWNaCL2ngNRXFCgVGutaJviJPkNiqiCXFvuTbdCYmaqz6vqdvhgthM82MexDXqAo",
+      "lamportDelta": {
+        "A": -5000
+      }
+    },
+    {
+      "label": "claim3-K2: approve #4 by 9sL7Fn",
+      "tag": "claim:claim3-K2",
+      "sig": "oGMYgaWpxmYEXLJ5yL2RfMmL7uGxU12nqGvmR3DNDC5gENRCPgTodbxcaP3knSu5FyhCnx42jEhmR6w4Dsq15HS",
+      "lamportDelta": {
+        "B": -5000
+      }
+    },
+    {
+      "label": "claim3-K2: vaultTransactionExecute #4 by EuZhBn",
+      "tag": "claim:claim3-K2",
+      "sig": "t5AmKr5byDvaX9LAjexbumwitgArez2P7yhwZsbbPWYSfkUCeHwgshGr61syG3QTrGkYvE2zZ3nxXpBAFXkPmgX",
+      "lamportDelta": {
+        "K2": -5000
+      }
+    },
+    {
+      "label": "close vault tx + proposal #4 (rent back to collector)",
+      "tag": "claim:claim3-K2",
+      "sig": "3DhA5Q1Joi8XvvK3YGrAppaubPiXx7UofjsNikQwFWUkwwsB2ados7rFgqD2rKhk8jB1UixXdZEacip5aC5DrT8",
+      "lamportDelta": {
+        "payer": -5000,
+        "A": 6151880
+      }
+    },
+    {
+      "label": "swap K2->K3(Vote): configTransactionCreate + proposalCreate",
+      "tag": "config",
+      "sig": "2siYjycZRbHF9dwYEoPimqp75VtD3ktCbzGXvXHMNwL8ZDPHw2VTEByfprPqYnMx4zpSZAepgC5VcWqpgAPTxDtH",
+      "lamportDelta": {
+        "A": -3896280
+      }
+    },
+    {
+      "label": "swap K2->K3(Vote): approve by JvWFBz",
+      "tag": "config",
+      "sig": "5hcMGsXwMAuvaS4XWwdnyLfoxATSHqGnWojeczuXVUGUiUCbVefwH6Bvw82gxTf6pN3bLPs64Bp7Yc2FhPRQCAzr",
+      "lamportDelta": {
+        "A": -5000
+      }
+    },
+    {
+      "label": "swap K2->K3(Vote): approve by 9sL7Fn",
+      "tag": "config",
+      "sig": "Zffr1qP8F3wKcgu2VKwk9T4bh8upjACJGGpszcdPDVbmLba7jRYD3gsb4rSgXQcXGESgTBs4WzLNNb64U7C8rZM",
+      "lamportDelta": {
+        "B": -5000
+      }
+    },
+    {
+      "label": "swap K2->K3(Vote): configTransactionExecute",
+      "tag": "config",
+      "sig": "31WjZkFbdcGDaSdh8oEmW3zS1Jn5DLjHRncWG4PRUD2gC6JsbdSW6Ku6QXcHwSZBnkQCKjqDTWFuuCprWFnTKD4X",
+      "lamportDelta": {
+        "A": -5000
+      }
+    },
+    {
+      "label": "trade-4 buy 1 ZEC-unit",
+      "tag": "trade",
+      "sig": "4tgJ7wJmRPaqN8F6sts7gsuHLeYKzHrsg4tCVJFCDxMsz12gLdD38rwcRxgkGJ9YUn4SVkEgTZP932PcsoYGtpWK",
+      "lamportDelta": {
+        "payer": -10000
+      }
+    },
+    {
+      "label": "trade-4 sell 1/5 of holdings",
+      "tag": "trade",
+      "sig": "4kvsfZkoWLSiaGzsARVnvcDQC2n2ZYHpu1YwiWrisdcctmsG1pWw95LdjcvQTXzgL9w9stVu6misgMHJRKx8f8X1",
+      "lamportDelta": {
+        "payer": -10000
+      }
+    },
+    {
+      "label": "create AJjQtS token accounts",
+      "tag": "setup",
+      "sig": "UWgZHxGXAve5UJe1wrtrXE1QzY6TGqqCUy6tUSQBKYq8oYFqnfYWMdyaszq39wS2krgwpeu6mS7RyQggPxHLfFq",
+      "lamportDelta": {
+        "K3": -3007280
+      }
+    },
+    {
+      "label": "claim4-K3-vote: vaultTransactionCreate + proposalCreate",
+      "tag": "claim:claim4-K3-vote",
+      "sig": "5RN8APzXNcZVKAwwGzRQynbTyM5fyt9yp3siZruaUuJuWybwHcgrXdCT1pnUSYh69iQ38qBq9MUC1TNDqr9nYRF",
+      "lamportDelta": {
+        "K3": -6156880
+      }
+    },
+    {
+      "label": "claim4-K3-vote: approve #6 by AJjQtS",
+      "tag": "claim:claim4-K3-vote",
+      "sig": "61C5yPwYyXEPigiU6fa38G9gdTY1TiUHNVxjbnLtwsc9S9vyPp92ti3baeuSGD9KLL1zYvDTnxQKYHxUjTH8SrdW",
+      "lamportDelta": {
+        "K3": -5000
+      }
+    },
+    {
+      "label": "claim4-K3-vote: approve #6 by JvWFBz",
+      "tag": "claim:claim4-K3-vote",
+      "sig": "2GwkURfdTJDByHXfgsLu8aMeNFkhnnz99DX5GjgLPhBFB4qbj4KjnXdqA5t4pdoJNyUXiCb3QKZP7JCELtnKAADb",
+      "lamportDelta": {
+        "A": -5000
+      }
+    },
+    {
+      "label": "claim4-K3-vote: vaultTransactionExecute #6 by AJjQtS",
+      "tag": "claim:claim4-K3-vote",
+      "sig": "kL1A9R6hDcC3BUEYQC9UXjCm4XWBXTHTg1yARwdEF6g7ekcZd7Cvbc3H6fgKDxHZYdexgRbzkvEFx6fFPRRZ2XX",
+      "lamportDelta": {
+        "K3": -5000
+      }
+    },
+    {
+      "label": "close vault tx + proposal #6 (rent back to collector)",
+      "tag": "claim:claim4-K3-vote",
+      "sig": "5v7qgJJpt2T5Y91nibKyKwsAsW3fRmij5pxidMduBnwMMyWFhahj8HPsiUnb5L7LiRRsvivXMhiCwQSQYcE2J3xm",
+      "lamportDelta": {
+        "payer": -5000,
+        "A": 6151880
+      }
+    },
+    {
+      "label": "fill curve 0",
+      "tag": "migrate",
+      "sig": "QQK1V98eKBNpdghvYaHmLqSHYmBrYBqtDFffhPRGSwoeQJZC1aemuF8YRCk72xa9WTPf7PNaH4AdkqjraVYRrvq",
+      "lamportDelta": {
+        "payer": -10000
+      }
+    },
+    {
+      "label": "migrateToDammV2 (permissionless)",
+      "tag": "migrate",
+      "sig": "5DqgqSqm2yMFShyKh7DjFqY3cCN9tJ8Cnz6ioNQHXhDoPoyGwkLdJeQPdfQ4PqJiBUFnRQ6wfaun5asoHq6GpTzE",
+      "lamportDelta": {
+        "payer": -16514840
+      }
+    },
+    {
+      "label": "DAMM v2 buy 2 ZEC-units (T)",
+      "tag": "migrate",
+      "sig": "3uRURYPfnAASAUqrSkbwFaxCH94A5HwBzY5u9NHebUPQvmBAPM1rWq6XrZLo2FjrivJR7M6AY5R1mP6Lagp5JuKM",
+      "lamportDelta": {
+        "T": -5000
+      }
+    },
+    {
+      "label": "create K3 DAMM receiver token accounts",
+      "tag": "setup",
+      "sig": "4sWfpLdjRbAFyxySGfTvqFPP5zHTXq3cXLXwZ2eh4uDynd5nGrABgtuFevYybLmafrKYgzAJfK9ZXwQqWgDHLynw",
+      "lamportDelta": {
+        "K3": -5000
+      }
+    },
+    {
+      "label": "claim5-DAMM-K3-vote: vaultTransactionCreate + proposalCreate",
+      "tag": "claim:claim5-DAMM-K3-vote",
+      "sig": "31axEMSWiCWSbWQ2tfY6T7J5G8URmhAmgHhpmvLfUZqhboFDZFtQx1LnSRc2rBozDvAU3vTNKytQYMVj7VF7EbK2",
+      "lamportDelta": {
+        "K3": -6243240
+      }
+    },
+    {
+      "label": "claim5-DAMM-K3-vote: approve #7 by AJjQtS",
+      "tag": "claim:claim5-DAMM-K3-vote",
+      "sig": "5EdSbvmyi2spFWLHx3khA4Qhw3Zd79R6xTpXUYozmhaYHtH6BhrDfvqyNuM2PfxjvwScZxrzkUSNTS29UwkuxXEn",
+      "lamportDelta": {
+        "K3": -5000
+      }
+    },
+    {
+      "label": "claim5-DAMM-K3-vote: approve #7 by JvWFBz",
+      "tag": "claim:claim5-DAMM-K3-vote",
+      "sig": "3up6CTQFGc4s9QVsFMEH66R7RwAFT7ENaM89aF5Gmk1z7XktwRouMKUnTRK5MkUZS9tDbAsXqRGztZxcvtbgFAab",
+      "lamportDelta": {
+        "A": -5000
+      }
+    },
+    {
+      "label": "claim5-DAMM-K3-vote: vaultTransactionExecute #7 by AJjQtS",
+      "tag": "claim:claim5-DAMM-K3-vote",
+      "sig": "28A3EB95zgyLsA7uLry2D89pBL5wwg9yUQbX3yP1kdirzmQDd1Wxymy6Fmtfjim6R5P8i4W4RiwjvNwA7ynsxaxK",
+      "lamportDelta": {
+        "K3": -5000
+      }
+    },
+    {
+      "label": "close vault tx + proposal #7 (rent back to collector)",
+      "tag": "claim:claim5-DAMM-K3-vote",
+      "sig": "5v3Ux34VRs16ULqB7yGQsAgBKW5282s8RpZw2FBV8sP5YqjhL9kQKeWteosJTXHZM4tgkfwVXsmPxmxwCf3kMVqf",
+      "lamportDelta": {
+        "payer": -5000,
+        "A": 6238240
+      }
+    }
+  ]
+}

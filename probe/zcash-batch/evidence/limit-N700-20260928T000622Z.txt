@@ -1,0 +1,5 @@
+limit run N=700 payments over 100 wallets, URI 178203 chars
+pay exit code 1, wall time 0.31 s
+pay output tail:
+Creating transaction...
+Error: Input selection attempted to construct an invalid proposal: The proposed transaction's estimated serialized size (2233838 bytes) exceeds the maximum block size (2000000 bytes). It spends 0 Sapling inputs, 1 Orchard inputs, 0 Ironwood inputs; reduce the payment amount or consolidate small notes before retrying.

@@ -64,6 +64,7 @@ interface DbcNetConfig {
   initialMarketCapZec: number; // whole ZEC; DBC_INITIAL_MCAP_ZEC
   migrationMarketCapZec: number; // whole ZEC; DBC_MIGRATION_MCAP_ZEC (local default: threshold 6.67 ZEC)
   configId: PublicKey | null; // an already-created config (mainnet: the owner creates it); null = keeper creates one
+  launchLut: PublicKey | null; // LAUNCH_LUT: this instance's launch lookup table (dbc/lut.ts); null = launches compile without one
   // The fee claimer a NEW config is created with. null = the keeper key
   // (custody Option A). Set it to the Squads vault address for Option B.
   feeClaimer: PublicKey | null;
@@ -105,6 +106,8 @@ function dbcFor(mode: PadMode): DbcNetConfig {
     initialMarketCapZec: reviewedOrEnv(mode, "DBC_INITIAL_MCAP_ZEC", REVIEWED_CONFIG.initialMarketCapZec),
     migrationMarketCapZec: reviewedOrEnv(mode, "DBC_MIGRATION_MCAP_ZEC", REVIEWED_CONFIG.migrationMarketCapZec),
     configId: process.env.DBC_CONFIG_ID ? new PublicKey(process.env.DBC_CONFIG_ID) : null,
+    /** This instance's launch lookup table (dbc/lut.ts, made by `bun run lut:create`); unset means launches compile without one. */
+    launchLut: process.env.LAUNCH_LUT ? new PublicKey(process.env.LAUNCH_LUT) : null,
     feeClaimer: process.env.FEE_CLAIMER_PUBKEY ? new PublicKey(process.env.FEE_CLAIMER_PUBKEY) : null,
     squadsMultisig: process.env.SQUADS_MULTISIG ? new PublicKey(process.env.SQUADS_MULTISIG) : null,
     claimCommitment: (process.env.PAD_CLAIM_COMMITMENT as "confirmed" | "finalized" | undefined) ?? (mode === "local" ? "confirmed" : "finalized"),
@@ -241,6 +244,13 @@ export const config = {
     // The origin every file address starts with: written into each coin's on-chain metadata uri, so on mainnet it must be https
     // (the API refuses to start without it, src/publicFiles/ready.ts). The dev default is this engine's own address.
     baseUrl: parsePublicBaseUrl(process.env.PUBLIC_BASE_URL, API_PORT),
+    // Most bytes /i may hold in all (R8); a new picture past it is refused 503 storage_full. Default 2 GiB.
+    imagesBudgetBytes: Number(process.env.PUBLIC_IMAGES_MAX_BYTES) > 0 ? Number(process.env.PUBLIC_IMAGES_MAX_BYTES) : 2 * 1024 ** 3,
+  },
+  // Private buy-ins ("Buy with ZEC"): Aurora's Swap API with confidentiality on. On only when AURORA_API_KEY is set (key from studio.aurora.dev). Never logged.
+  aurora: {
+    baseUrl: "https://intents-api.aurora.dev/api",
+    apiKey: process.env.AURORA_API_KEY ?? null,
   },
   near1click: {
     baseUrl: "https://1click.chaindefuser.com/v0",
@@ -248,7 +258,7 @@ export const config = {
     apiKey: process.env.NEAR1CLICK_API_KEY ?? null,
     // Per-epoch swap size (plan P3): below the floor the epoch carries, above the cap the epoch pays Solana ZEC instead.
     minSwapZats: safeBigInt("PAD_SWAP_MIN_ZATS", 1_000_000n), // 0.01 ZEC
-    maxSwapZats: safeBigInt("PAD_SWAP_MAX_ZATS", 50_000_000n), // 0.5 ZEC
+    maxSwapZats: safeBigInt("PAD_SWAP_MAX_ZATS", 200_000_000n), // 2 ZEC (owner decision 2026-11-08; the 3% loss abort in the swap adapter is the real protection)
     slippageBps: 100, // basis points (N5)
     // The request deadline: when 1Click starts refunding an undelivered swap. F-030 used 2 h (N6).
     quoteValidityMs: 2 * 60 * 60_000,
@@ -269,9 +279,15 @@ export const config = {
     // Zcash confirmations the delivered note needs before the epoch counts it as settled and spends it.
     treasuryMinConfirmations: safeInt("PAD_SWAP_TREASURY_MIN_CONFS", 10, 0),
   },
+  // "Claim creator fees to X Money" (creator-run; the pad reads Base, signs nothing there, holds no key). A URL and a switch, no secret.
+  xmoney: {
+    baseRpc: process.env.BASE_RPC_URL ?? "https://mainnet.base.org",
+    enabled: process.env.PAD_XMONEY_OFF !== "1",
+  },
   epoch: {
     // amounts below this many zats carry over to the next epoch instead of being sent
-    dustFloorZats: 5_000n,
+    // PAD_DUST_FLOOR_ZATS=1 pays every positive share (owner 2026-10-25: negligible payments are always handled); the default keeps 5,000
+    dustFloorZats: safeBigInt("PAD_DUST_FLOOR_ZATS", 5_000n),
     // Fees held for a coin that had no eligible holder (coin_orphaned_zats) join the next paying round once held this long: 25% to the team, the
     // rest pro rata to the holders that round pays (audit S6, product decision 1). The coin's own holders get them sooner if any appear.
     orphanReleaseDays: safeInt("PAD_ORPHAN_RELEASE_DAYS", 30, 1),
@@ -280,6 +296,8 @@ export const config = {
     // 0.00204 SOL ~ $0.41 (SOL $200 assumed, ZEC $1,587.48 F-033) ~ 25.8k zats,
     // rounded up. Env-tunable because SOL and ZEC prices move.
     newAccountMinZats: safeBigInt("PAD_NEW_ACCOUNT_MIN_ZATS", 30_000n),
+    // 1 = pay a wallet whose ZEC account the keeper funded once and the owner then closed, re-creating it (owner-approved one-offs only).
+    payClosedAccounts: process.env.PAD_PAY_CLOSED_ACCOUNTS === "1",
     // A fee claim (and, with a Squads vault, an owner approval) is worth making
     // only above this many zats accrued. Fees below it stay safe in the pool
     // until they add up; nothing is lost by waiting (~$0.16 at ZEC $1,587).
@@ -310,8 +328,11 @@ export const config = {
     // the rest keep earning in the pool). Comma-separated db.ClaimKind names; unset = every kind is claimed. A claim of a held
     // kind that already started finishes, because its ZEC may be on its way.
     heldClaimKinds: parseClaimKinds("PAD_HELD_CLAIM_KINDS"),
+    // PAD_CLAIM_BATCH=1: a Squads round puts every claim into ONE batch proposal (one owner approval per round).
+    // Off by default until the mainnet pilot; a local keypair claimer ignores it.
+    claimBatch: process.env.PAD_CLAIM_BATCH === "1",
     // Business model (owner policy 2026-10-12, published on the site, README and submission): of each claimed fee,
-    // holders get 12.5% (0.10% of volume on the 1% tier) and the team 87.5% (0.70%); 75/25 before that. The team
+    // holders get 25% of the whole fee on every tier (policy 2026-11-01; src/dbc/tiers.ts teamShareOfClaimBps), the team the rest. PAD_TEAM_SHARE_BPS is a ceiling on the team's part (6875 = the 1% tier's value). The team
     // share first pays shielded-delivery costs (src/epoch/split.ts). TEAM_WALLET is a Solana pubkey; unset = the
     // team share stays in the keeper and the ledger says so. Never hard-coded.
     team: {
@@ -321,6 +342,10 @@ export const config = {
       reserveBps: safeInt("PAD_DELIVERY_RESERVE_BPS", 100, 0, 10_000),
       // 1Click's withdrawFee, F-009 (the same number the simulated swap charges).
       withdrawFeeZats: safeBigInt("PAD_1CLICK_WITHDRAW_FEE_ZATS", 32_000n),
+      // Optional Zcash unified address the team is paid at, shielded, for up to shieldedMaxZats per round (the rest stays Solana ZEC
+      // and sweeps to TEAM_WALLET). Both unset/0 = today's Solana-only team payout. The address is checked every round, never trusted blind.
+      zcashAddress: process.env.TEAM_ZCASH_ADDRESS?.trim() || null,
+      shieldedMaxZats: safeBigInt("TEAM_SHIELDED_MAX_ZATS", 0n),
     },
     // An epoch still unfinished after this many runs, or this old, is parked (status needs_attention, an alert is
     // raised) so it stops blocking later epochs (audit O-2). It is still progressed on every run.
@@ -446,8 +471,8 @@ export function parsePublicBaseUrl(raw: string | undefined, port: number): strin
 }
 
 function parseTeamShareBps(raw: string | undefined): number {
-  const n = raw === undefined ? 8750 : Number(raw);
-  if (!Number.isInteger(n) || n < 0 || n > 8750) throw new Error(`PAD_TEAM_SHARE_BPS must be an integer 0..8750, got ${JSON.stringify(raw)}`);
+  const n = raw === undefined ? 6875 : Number(raw);
+  if (!Number.isInteger(n) || n < 0 || n > 6875) throw new Error(`PAD_TEAM_SHARE_BPS must be an integer 0..6875, got ${JSON.stringify(raw)}`);
   return n;
 }
 

@@ -5,7 +5,7 @@
 // with retry-after before its body is read (S4-03).
 import { MAX_UPLOAD_BYTES, BadImageError, MAX_DECODES, MAX_WAITING_DECODES } from "../publicFiles/image";
 import { DecodeQueueFull } from "../publicFiles/decodeGate";
-import { storeUpload } from "../publicFiles/store";
+import { StorageFull, storeUpload } from "../publicFiles/store";
 import { fail, json, type RequestContext } from "./common";
 import { ApiFail, readBodyCapped } from "./validate";
 import { makeWindowLimiter } from "./windowLimiter";
@@ -62,6 +62,10 @@ export async function handleUploadRoute(req: Request, url: URL, ctx: RequestCont
     return await acceptUpload(req);
   } catch (err) {
     if (err instanceof DecodeQueueFull) return fail(503, "busy", undefined, { "retry-after": "5" });
+    if (err instanceof StorageFull) {
+      console.warn("[api] upload refused: /i is at its byte budget");
+      return fail(503, "storage_full", undefined, { "retry-after": "3600" });
+    }
     throw err;
   } finally {
     inFlight -= 1;

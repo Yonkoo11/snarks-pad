@@ -27,13 +27,13 @@
   import Pager from './Pager.svelte'
   // the house list standard: 20 a page, numbered, the page in the address
   const PER = 20
-  let page = $state(Math.max(1, Number(new URLSearchParams(location.hash.split('?')[1] || '').get('hpage')) || 1))
+  let page = $state(Math.max(1, Number(new URLSearchParams(location.search).get('hpage')) || 1))
   const pages = $derived(rows ? Math.max(1, Math.ceil(rows.length / PER)) : 1)
   const shown = $derived(rows ? rows.slice((page - 1) * PER, page * PER) : [])
   function goPage(p: number) {
     page = Math.min(Math.max(1, p), pages)
-    const [base, q] = location.hash.split('?')
-    const params = new URLSearchParams(q || '')
+    const base = location.pathname
+    const params = new URLSearchParams(location.search)
     if (page > 1) params.set('hpage', String(page)); else params.delete('hpage')
     const qs = params.toString()
     history.replaceState(null, '', qs ? `${base}?${qs}` : base)
@@ -47,12 +47,12 @@
 {:else if rows.length === 0}
   <div class="state">
     <p class="muted">{you ? 'You hold' : 'This wallet holds'} no SNARKS pad coins yet.</p>
-    <a class="btn" href="#/">See the coins</a>
+    <a class="btn" href="/">See the coins</a>
   </div>
 {:else}
   <div class="list" aria-label="Coins in this wallet">
     {#each shown as h (h.coin.mint)}
-      <a class="row" href="#/coin/{h.coin.mint}">
+      <a class="row" href="/coin/{h.coin.mint}">
         <CoinImage src={h.coin.imageUrl} symbol={h.coin.symbol} size={36} />
         <span class="names"><strong>{h.coin.name}</strong><span class="mono sub">{amountOf(h)} ${h.coin.symbol}</span></span>
         <span class="worth">

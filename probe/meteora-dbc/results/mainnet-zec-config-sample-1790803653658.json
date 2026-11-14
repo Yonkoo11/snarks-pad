@@ -1,0 +1,12 @@
+{
+  "config": "HtGPaJAa3N8Lhmt8dLGXd8VtASs9mQJ6rc36mL9TCD95",
+  "quoteMint": "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
+  "feeClaimer": "GZjYfGyUNQfDChcQ66Gc3ZMcQqPEisyRYe1nPyQhP9bp",
+  "tokenType": 0,
+  "collectFeeMode": 0,
+  "migrationOption": 1,
+  "migrationQuoteThreshold": "780974400",
+  "creatorTradingFeePercentage": 0,
+  "pools": 1,
+  "migrated": 0
+}

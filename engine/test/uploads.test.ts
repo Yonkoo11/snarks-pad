@@ -10,7 +10,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { BadImageError, MAX_GIF_SIDE, MAX_INPUT_PIXELS, gifFrameCount, processImage, sniffImage, storedName } from "../src/publicFiles/image";
 import { UPLOAD_NAME, imagesDir } from "../src/publicFiles/paths";
-import { ensurePlaceholder, ensurePublicDirs, storeUpload } from "../src/publicFiles/store";
+import { StorageFull, ensurePlaceholder, ensurePublicDirs, imagesBytesUsed, storeUpload } from "../src/publicFiles/store";
 
 const roots: string[] = [];
 const scratch = (): string => {
@@ -194,6 +194,27 @@ describe("a GIF is kept as sent, if it is a picture that ends where it should", 
     expect([out.width, out.height]).toEqual([40, 30]);
   });
 
+  test("a comment, an XMP block and a plain-text block are dropped; frames, timing and loop count are not", async () => {
+    const clean = await twoFrameGif(40, 30);
+    const at = 13 + (clean[10]! & 0x80 ? 3 * 2 ** ((clean[10]! & 7) + 1) : 0);
+    const sub = (s: string) => Uint8Array.from([s.length, ...Buffer.from(s)]);
+    const comment = cat(new Uint8Array([0x21, 0xfe]), sub("secret-note-4417"), new Uint8Array([0]));
+    const xmp = cat(new Uint8Array([0x21, 0xff, 11]), text("XMP DataXMP"), sub("camera-serial-9931"), new Uint8Array([0]));
+    const plain = cat(new Uint8Array([0x21, 0x01, 12, ...new Array(12).fill(0)]), sub("hidden-text-7752"), new Uint8Array([0]));
+    const dirty = cat(clean.subarray(0, at), comment, xmp, plain, clean.subarray(at));
+    expect(Buffer.from(dirty).includes("secret-note-4417")).toBe(true);
+    expect(Buffer.from(dirty).includes("hidden-text-7752")).toBe(true);
+    expect(gifFrameCount(dirty)).toBe(2);
+    const out = await processImage(dirty);
+    const kept = Buffer.from(out.bytes);
+    expect(kept.includes("secret-note-4417")).toBe(false);
+    expect(kept.includes("camera-serial-9931")).toBe(false);
+    expect(kept.includes("hidden-text-7752")).toBe(false);
+    expect(gifFrameCount(out.bytes)).toBe(2);
+    expect(Buffer.compare(kept, Buffer.from(clean))).toBe(0); // back to the picture sharp made: timing and loop block untouched
+    expect([out.width, out.height]).toEqual([40, 30]);
+  });
+
   test("anything after the trailer is refused, as is a missing trailer", async () => {
     const input = await gif(32, 32);
     expect(await refused(cat(input, text("<script>alert(1)</script>")))).toBeInstanceOf(BadImageError);
@@ -299,5 +320,22 @@ describe("storing", () => {
     const mtime = statSync(file).mtimeMs;
     ensurePlaceholder(root);
     expect(statSync(file).mtimeMs).toBe(mtime);
+  });
+});
+
+describe("/i has a byte budget (R8)", () => {
+  test("a new picture that would pass the budget is refused, a picture already stored is not, and room is back when files go", async () => {
+    const root = scratch();
+    const first = await storeUpload(await png(64, 64), root);
+    const used = imagesBytesUsed(imagesDir(root));
+    expect(used).toBe(first.bytes);
+    const other = await jpg(64, 64);
+    await expect(storeUpload(other, root, used)).rejects.toBeInstanceOf(StorageFull);
+    expect(readdirSync(imagesDir(root))).toEqual([first.name]);
+    const again = await storeUpload(await png(64, 64), root, used);
+    expect(again.name).toBe(first.name);
+    rmSync(join(imagesDir(root), first.name));
+    const stored = await storeUpload(other, root, used + 100_000);
+    expect(readdirSync(imagesDir(root))).toEqual([stored.name]);
   });
 });

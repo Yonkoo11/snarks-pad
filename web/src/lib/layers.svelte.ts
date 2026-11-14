@@ -2,11 +2,12 @@
 // layer on this one stack. Opening pushes a history entry, so the phone's back gesture and Esc pop exactly the top layer;
 // the address carries the top layer (?sheet=...), so a layer can be linked and survives a reload. A route change clears
 // the stack. Peeks (hover cards) are not layers: they never touch history.
+import './legacy'
 import { setHashQuery, hashQuery } from './query'
 import { parseLayerKey, type Layer } from './layerKeys'
 export { parseLayerKey, dossierKey, dossierMint, dossierTab, walletKey, walletParts, type Layer, type LayerKind, type DossierTab } from './layerKeys'
 
-const pathOf = () => location.hash.split('?')[0]
+const pathOf = () => location.pathname
 let uids = 0
 
 class Layers {
@@ -18,7 +19,6 @@ class Layers {
   constructor() {
     const restore = () => this.sync()
     addEventListener('popstate', restore)
-    addEventListener('hashchange', restore)
     queueMicrotask(restore) // a link that carries ?sheet= opens its layer on load
   }
 
@@ -28,7 +28,7 @@ class Layers {
     if (this.top?.key === next.key) return
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     this.stack.push({ ...next, uid: ++uids, pushed: true, opener })
-    const q = new URLSearchParams(location.hash.split('?')[1] || '')
+    const q = new URLSearchParams(location.search)
     q.set('sheet', next.key)
     history.pushState({ layer: next.key }, '', `${pathOf()}?${q.toString()}`)
   }

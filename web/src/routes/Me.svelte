@@ -3,7 +3,7 @@
   import { profileHref, type ProfileTab } from '../lib/profile'
   import WalletButton from '../components/WalletButton.svelte'
 
-  // #/me is the connected wallet's own profile. It goes there as soon as there is a wallet (the address then names the profile, so the page can be shared and bookmarked) and
+  // /me is the connected wallet's own profile. It goes there as soon as there is a wallet (the address then names the profile, so the page can be shared and bookmarked) and
   // asks for a wallet until then. `location.replace`, so Back does not return to a page that only redirects.
   let { tab }: { tab: ProfileTab | null } = $props()
   $effect(() => { if (wallet.address) location.replace(profileHref(wallet.address, tab)) })
