@@ -212,7 +212,7 @@
     padding: 0 var(--s-2); min-height: 44px; min-width: 44px; border-radius: var(--r-xs);
     transition: color var(--d-fn) var(--ease), transform var(--d-fn) var(--ease);
   }
-  @media (hover: hover) { .copy:hover { color: var(--ink); background: var(--hover); } }
+  @media (hover: hover) { .copy:hover { color: var(--ink); background: var(--hover); transform: translateY(-1px); } }
   /* said to a screen reader when Copy is used (the button's own word changes on screen only); nothing to see */
   .live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .items { display: grid; gap: 2px; }
@@ -222,7 +222,7 @@
     font: inherit; font-weight: 700; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer;
     transition: background-color var(--d-fn) var(--ease), transform var(--d-fn) var(--ease);
   }
-  @media (hover: hover) { .item:hover { background: var(--hover); } }
+  @media (hover: hover) { .item:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); } }
   .item:focus-visible { background: var(--paper-3); }
   .item:active { background: var(--hover-strong); }
   .item.out { margin-top: var(--s-2); color: var(--ink-2); }

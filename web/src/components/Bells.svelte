@@ -60,7 +60,7 @@
 
 <style>
   .bells { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: center; font-size: var(--t-12); }
-  .bell { display: inline-flex; align-items: center; gap: var(--s-2); padding: 3px 10px; border: 1px dashed var(--ink-3); border-radius: var(--r-full);
+  .bell { display: inline-flex; align-items: center; gap: var(--s-2); padding: 3px 10px; border: 1px dashed var(--ink-3); border-radius: var(--r-full); background: var(--paper-2);
     color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
   a.bell { transition: background-color var(--d-fn) var(--ease); }
   @media (hover: hover) { a.bell:hover { background: var(--hover); } }

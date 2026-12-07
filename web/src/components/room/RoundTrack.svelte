@@ -30,6 +30,6 @@
   .stop b { font-size: var(--t-11); font-weight: 400; color: var(--ink-3); }
   .stop.on b { color: var(--ink); font-weight: 700; }
   .stop:first-of-type { transform: translateX(-14px); justify-items: start; }
-  .who { position: absolute; top: -2px; width: 28px; height: 28px; object-fit: cover; object-position: 50% 30%; border-radius: var(--r-xs); transform: translateX(-50%); transition: left 420ms var(--ease); box-shadow: var(--sh-1); }
+  .who { position: absolute; top: -2px; width: 28px; height: 28px; object-fit: cover; object-position: 50% 30%; border-radius: var(--r-xs); transform: translateX(-50%); transition: left 300ms var(--ease); box-shadow: var(--sh-1); }
   @media (prefers-reduced-motion: reduce) { .who { transition: none; } }
 </style>

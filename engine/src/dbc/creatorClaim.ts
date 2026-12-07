@@ -22,7 +22,8 @@ import { keeperQuoteAtaPublic } from "./creatorCredit";
 
 export type CreatorClaimKind = "curve" | "pool";
 
-export type CreatorClaimErrorCode = "unknown_mint" | "not_creator" | "no_creator_fee" | "nothing_to_claim" | "not_opted_in";
+export type CreatorClaimErrorCode = "unknown_mint" | "not_creator" | "no_creator_fee" | "nothing_to_claim" | "not_opted_in"
+  | "sponsor_off" | "sponsor_not_needed" | "sponsor_claim_too_small" | "sponsor_wallet_limit" | "sponsor_wallet_lifetime" | "sponsor_budget";
 
 export class CreatorClaimError extends Error {
   constructor(public code: CreatorClaimErrorCode) {

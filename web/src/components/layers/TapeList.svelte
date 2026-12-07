@@ -137,7 +137,7 @@
     width: 100%; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; gap: var(--s-2); align-items: center; text-align: left;
     padding: 6px var(--s-3); min-height: 32px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: var(--t-12); cursor: pointer;
   }
-  @media (hover: hover) { .r:hover { background: var(--hover); } }
+  @media (hover: hover) { .r:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); } }
   .r.following { box-shadow: inset 2px 0 0 var(--ink-3); }
   .r.lit { background: var(--pink-soft); box-shadow: inset 2px 0 0 var(--ink); }
   .r.new, .round.new { animation: trow-in 500ms var(--ease) 1; }

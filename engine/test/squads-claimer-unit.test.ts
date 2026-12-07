@@ -219,6 +219,8 @@ interface BatchStub {
   inners?: Record<number, TransactionInstruction[]>;
   staleIndex?: number;
   landed?: Set<string>;
+  /** addresses (base58) whose read fails the way a rate-limited node fails */
+  failReads?: Set<string>;
   /** per address (base58): its history, newest first */
   history?: Record<string, { signature: string; tx: ReturnType<typeof executeTx> }[]>;
   /** every keeper transaction the claimer sent, in order */
@@ -238,6 +240,7 @@ function batchExecuteTx(...inners: PublicKey[]) {
 
 function batchConnection(b: BatchStub): Connection {
   const read = (address: PublicKey) => {
+    if (b.failReads?.has(address.toBase58())) throw new Error("fetch failed: 429 Too Many Requests");
     if (address.equals(multisigPda)) {
       const [data] = sqds.accounts.Multisig.fromArgs({
         createKey: Keypair.generate().publicKey, configAuthority: PublicKey.default, threshold: 2, timeLock: 0,
@@ -290,8 +293,26 @@ function batchConnection(b: BatchStub): Connection {
       }
       return null;
     },
-    // sendAndConfirmTransaction (the claimer's sendKeeper) ends here: the instructions are recorded, nothing is signed or sent
-    async sendTransaction(tx: { instructions: TransactionInstruction[] }) { b.sent.push(tx.instructions); return "sent-" + b.sent.length; },
+    // sendAndConfirmTransaction (the claimer's sendKeeper) ends here: nothing is signed or sent, but the two Squads close
+    // instructions are checked the way the program checks them (an inner closes only at index == batch.size, which then falls
+    // by one; the batch and proposal close only at size 0, and are gone afterwards), then the instructions are recorded
+    async sendTransaction(tx: { instructions: TransactionInstruction[] }) {
+      for (const ix of tx.instructions) {
+        const name = instructionName(ix);
+        const batch = b.batch;
+        if (name === disc("vault_batch_transaction_account_close")) {
+          if (batch === "absent" || !ix.keys.some((k) => k.pubkey.equals(innerPda(batch.size)))) throw new Error("InvalidTransactionIndex: an inner closes only at index == batch.size");
+          delete b.inners?.[batch.size];
+          batch.size--;
+        } else if (name === disc("batch_accounts_close")) {
+          if (batch === "absent" || batch.size !== 0) throw new Error(`BatchNotEmpty Left: ${batch === "absent" ? "?" : batch.size} / Right: 0`);
+          b.batch = "absent";
+          b.proposal = "absent";
+        }
+      }
+      b.sent.push(tx.instructions);
+      return "sent-" + b.sent.length;
+    },
     async confirmTransaction() { return { value: { err: null } }; },
   };
   return stub as unknown as Connection;
@@ -306,10 +327,10 @@ function batchRow(epochId: string, txIndex: number, ixs: TransactionInstruction[
   return { id, addSig, ixs };
 }
 
-function batchEpoch() {
+function batchEpoch(batchIndex: bigint = INDEX) {
   const epochId = `epoch-batch-${crypto.randomUUID()}`;
   const createSig = "create-" + crypto.randomUUID();
-  db.setMeta(batchMetaKey(epochId), JSON.stringify({ batchIndex: INDEX.toString(), createSig, createRaw: "AA==", lastValidBlockHeight: 10 }));
+  db.setMeta(batchMetaKey(epochId), JSON.stringify({ batchIndex: batchIndex.toString(), createSig, createRaw: "AA==", lastValidBlockHeight: 10 }));
   return { epochId, createSig };
 }
 
@@ -507,21 +528,54 @@ describe("one approval per round: the Squads batch path", () => {
     expect(d.text).toContain("WARNING: the batch is empty: do not approve");
   });
 
-  test("finishRound on an Executed batch of 8 with inner 5 already closed: closes 8..1 six per transaction (skipping 5), then the batch, then drops the meta", async () => {
+  const closedInner = (ixs: TransactionInstruction[]) => ixs.map((ix) => {
+    expect(instructionName(ix)).toBe(disc("vault_batch_transaction_account_close"));
+    return [1, 2, 3, 4, 5, 6, 7, 8].find((i) => ix.keys.some((k) => k.pubkey.equals(innerPda(i))));
+  });
+
+  test("finishRound on an Executed batch of 8: closes 8..3 in one transaction, then 2, 1 AND the batch in one transaction, then drops the meta", async () => {
     const { epochId } = batchEpoch();
-    const inners = Object.fromEntries([1, 2, 3, 4, 6, 7, 8].map((i) => [i, [claimIx(Keypair.generate().publicKey)]]));
+    const inners = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((i) => [i, [claimIx(Keypair.generate().publicKey)]]));
     const stub: BatchStub = { proposal: "Executed", batch: { size: 8, executed: 8 }, inners, sent: [] };
     await batchClaimer(batchConnection(stub)).finishRound!(epochId);
-    const closedInner = (ixs: TransactionInstruction[]) => ixs.map((ix) => {
-      expect(instructionName(ix)).toBe(disc("vault_batch_transaction_account_close"));
-      return [1, 2, 3, 4, 5, 6, 7, 8].find((i) => ix.keys.some((k) => k.pubkey.equals(innerPda(i))));
-    });
-    expect(stub.sent.length).toBe(3);
-    expect(closedInner(stub.sent[0]!)).toEqual([8, 7, 6, 4, 3]);
-    expect(closedInner(stub.sent[1]!)).toEqual([2, 1]);
-    expect(stub.sent[2]!.map(instructionName)).toEqual([disc("batch_accounts_close")]);
-    expect(stub.sent[2]![0]!.keys.some((k) => k.pubkey.equals(batchPda))).toBe(true);
+    expect(stub.sent.length).toBe(2);
+    expect(closedInner(stub.sent[0]!)).toEqual([8, 7, 6, 5, 4, 3]);
+    const last = stub.sent[1]!;
+    expect(closedInner(last.slice(0, 2))).toEqual([2, 1]);
+    expect(last.slice(2).map(instructionName)).toEqual([disc("batch_accounts_close")]);
+    expect(last[2]!.keys.some((k) => k.pubkey.equals(batchPda))).toBe(true);
+    expect(stub.batch).toBe("absent");
+    expect(stub.proposal).toBe("absent");
     expect(db.getMeta(batchMetaKey(epochId))).toBeNull();
+  });
+
+  test("finishRound on an Executed batch whose inner closes landed but whose batch close did not (Squads #67): the batch close goes alone, the meta is dropped", async () => {
+    const { epochId } = batchEpoch();
+    const stub: BatchStub = { proposal: "Executed", batch: { size: 0, executed: 3 }, sent: [] };
+    await batchClaimer(batchConnection(stub)).finishRound!(epochId);
+    expect(stub.sent.map((ixs) => ixs.map(instructionName))).toEqual([[disc("batch_accounts_close")]]);
+    expect(stub.batch).toBe("absent");
+    expect(db.getMeta(batchMetaKey(epochId))).toBeNull();
+  });
+
+  test("finishRound sweeps every other round's batch still in meta: a finished one is closed, a behind-node one is kept, a failed read is logged, finished last and rethrown", async () => {
+    const current = `epoch-batch-${crypto.randomUUID()}`; // this round made no batch
+    const finished = batchEpoch(); // an earlier round whose close failed: Executed, inner closes landed, batch still open
+    const behind = batchEpoch(INDEX + 1n); // nothing on this node yet, create not seen: left alone
+    const broken = batchEpoch(INDEX + 2n); // its proposal read fails
+    const stub: BatchStub = {
+      proposal: "Executed", batch: { size: 2, executed: 2 }, inners: { 1: [claimIx(Keypair.generate().publicKey)], 2: [claimIx(Keypair.generate().publicKey)] },
+      failReads: new Set([sqds.getProposalPda({ multisigPda, transactionIndex: INDEX + 2n })[0].toBase58()]), sent: [],
+    };
+    await expect(batchClaimer(batchConnection(stub)).finishRound!(current)).rejects.toThrow("429 Too Many Requests");
+    expect(stub.sent.length).toBe(1);
+    expect(closedInner(stub.sent[0]!.slice(0, 2))).toEqual([2, 1]);
+    expect(stub.sent[0]!.slice(2).map(instructionName)).toEqual([disc("batch_accounts_close")]);
+    expect(db.getMeta(batchMetaKey(finished.epochId))).toBeNull();
+    expect(db.getMeta(batchMetaKey(behind.epochId))).not.toBeNull();
+    expect(db.getMeta(batchMetaKey(broken.epochId))).not.toBeNull();
+    cleanup(behind.epochId);
+    cleanup(broken.epochId);
   });
 
   test("finishRound leaves an Active or Approved batch alone", async () => {

@@ -20,3 +20,12 @@ export function shieldedViewMessage(wallet: string, nonce: string): string {
 export function epochReceiptMessage(wallet: string, epochId: string, nonce: string): string {
   return `SNARKS pad: open my epoch receipt\nwallet: ${wallet}\nepoch: ${epochId}\nnonce: ${nonce}`;
 }
+
+// Rings delivery (Helius Privacy Rings, ZEC kept on Solana). Own first lines, so a signature made for any other purpose never verifies here, nor the reverse.
+export function ringsOptinMessage(wallet: string, ringsKey: string, nonce: string): string {
+  return `SNARKS pad: deliver my rewards through Rings\nwallet: ${wallet}\nrings: ${ringsKey}\nnonce: ${nonce}`;
+}
+
+export function ringsOptoutMessage(wallet: string, nonce: string): string {
+  return `SNARKS pad: stop Rings delivery\nwallet: ${wallet}\nnonce: ${nonce}`;
+}

@@ -144,7 +144,7 @@ describe("fee split copy (owner policy 2026-10-12: Meteora 20%, holders 10%, tea
     expect(repo("web", "src", "lib", "launch.ts")).not.toContain("Per $100 traded");
     // the picked tier's holders' part is printed by the preview card's "To holders" row, from the tier's own holderShareBps (web/src/lib/launch.ts)
     expect(component("LaunchPreview.svelte")).toContain("{facts.holdersOfTrade}</span> of every trade, in ZEC ({facts.holdersShare} of the fee)"); // 2026-11-01 policy: the card leads with the share of the trade
-    expect(repo("web", "src", "lib", "launch.ts")).toContain("holdersShare: shareText(t.holderShareBps)");
+    expect(repo("web", "src", "lib", "launch.ts")).toContain("holdersShare: shareText(split.holders)");
     // the old sentence "holders still get 0.10% of every trade" was false on the 4%, 6% and 10% levels (live /tiers: 0.2, 0.3, 0.5); How now prints a per-level table from the tiers
     expect(route("How.svelte")).toContain("Holders get 25% of the fee by default"); // the per-level table moved to the Payouts page (UI revamp); How states the default and links there
     expect(route("How.svelte")).not.toContain("holders still get 0.10%");

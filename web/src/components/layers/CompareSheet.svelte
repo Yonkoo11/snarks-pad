@@ -107,7 +107,7 @@
 
 <style>
   .empty { display: grid; gap: var(--s-2); }
-  .empty kbd { font-family: var(--f-mono); font-size: var(--t-11); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 0 4px; }
+  .empty kbd { font-family: var(--f-mono); font-size: var(--t-11); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 0 4px; background: var(--paper-2); }
   .modes { width: max-content; max-width: 100%; }
   .cmp { display: grid; font-size: var(--t-14); }
   .crow { display: grid; grid-template-columns: minmax(96px, .9fr) repeat(var(--n), minmax(0, 1fr)); gap: var(--s-3); align-items: center; padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
@@ -116,10 +116,10 @@
   .cell { font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
   .ch { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
   .who { display: grid; justify-items: start; gap: 2px; min-width: 0; border: 0; background: none; font: inherit; color: inherit; padding: 4px; margin: -4px; border-radius: var(--r-sm); cursor: pointer; text-align: left; }
-  @media (hover: hover) { .who:hover { background: var(--hover); } }
+  @media (hover: hover) { .who:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); } }
   .nm { font-weight: 700; font-size: var(--t-12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .off { margin-left: auto; border: 0; background: none; font-size: 18px; line-height: 1; color: var(--ink-3); cursor: pointer; min-width: 28px; min-height: 28px; border-radius: var(--r-xs); }
-  @media (hover: hover) { .off:hover { color: var(--ink); background: var(--hover); } }
+  @media (hover: hover) { .off:hover { color: var(--ink); background: var(--hover); transform: translateY(-1px); } }
   .foot { font-size: var(--t-12); }
   .clr { min-height: 44px; width: max-content; }
   @media (max-width: 640px) { .crow { grid-template-columns: minmax(72px, .8fr) repeat(var(--n), minmax(0, 1fr)); gap: var(--s-2); font-size: var(--t-12); } }

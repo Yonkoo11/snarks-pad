@@ -4,8 +4,9 @@
 import { randomBytes } from "node:crypto";
 import bs58 from "bs58";
 import { checkZcashAddress, maskZcashAddress, precheckZcashAddress } from "../zcash/address";
-import { optinMessage, optoutMessage, shieldedViewMessage } from "./message";
+import { optinMessage, optoutMessage, shieldedViewMessage, ringsOptinMessage, ringsOptoutMessage } from "./message";
 import { verifyWalletSignature } from "./verify";
+import { PublicKey } from "@solana/web3.js";
 import * as db from "../db";
 import { shieldedRewardsOf, type ShieldedRewards } from "../rewards";
 
@@ -111,4 +112,35 @@ export function readOptinStatus(wallet: string, nonce: string, signatureB58: str
       shielded: shieldedRewardsOf(wallet),
     },
   };
+}
+
+export type RingsOptinError = "invalid_signature" | "stale_nonce" | "bad_rings_key" | "not_registered" | "lookup_failed";
+export type RingsOptinResult = { ok: true; registeredAt: string } | { ok: false; error: RingsOptinError };
+
+/**
+ * Rings delivery opt-in. Same order as the shielded opt-in: signature first (a stranger cannot burn someone's nonce), then the nonce is spent,
+ * then the one network call (is this key registered in the Rings user registry?). A key that is not registered is refused here, because a
+ * private send to it would go out as a public withdrawal. A failed lookup refuses too (fail closed); it costs the wallet one fresh nonce.
+ */
+export async function registerRingsOptin(
+  wallet: string, ringsKey: string, nonce: string, signatureB58: string,
+  isRegistered: (key: string) => Promise<boolean>,
+): Promise<RingsOptinResult> {
+  let canonical = false;
+  try { canonical = new PublicKey(ringsKey).toBase58() === ringsKey; } catch { /* not a key */ }
+  if (!canonical) return { ok: false, error: "bad_rings_key" };
+  if (!verifyWalletSignature(wallet, ringsOptinMessage(wallet, ringsKey, nonce), signatureB58)) return { ok: false, error: "invalid_signature" };
+  if (db.consumeNonce(wallet, nonce, NONCE_MAX_AGE_MS) === null) return { ok: false, error: "stale_nonce" };
+  let registered: boolean;
+  try { registered = await isRegistered(ringsKey); } catch { return { ok: false, error: "lookup_failed" }; }
+  if (!registered) return { ok: false, error: "not_registered" };
+  db.upsertRingsOptin(wallet, ringsKey);
+  return { ok: true, registeredAt: db.getRingsOptin(wallet)!.registeredAt };
+}
+
+export function deregisterRingsOptin(wallet: string, nonce: string, signatureB58: string): OptoutResult {
+  if (!verifyWalletSignature(wallet, ringsOptoutMessage(wallet, nonce), signatureB58)) return { ok: false, error: "invalid_signature" };
+  if (db.consumeNonce(wallet, nonce, NONCE_MAX_AGE_MS) === null) return { ok: false, error: "stale_nonce" };
+  db.deactivateRingsOptin(wallet);
+  return { ok: true };
 }

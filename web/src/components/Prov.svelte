@@ -33,6 +33,6 @@
   .pv::after { content: ''; position: absolute; width: 44px; height: 44px; translate: -14px -14px; }
   .pv { position: relative; }
   .pv[aria-expanded='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-  @media (hover: hover) { .pv:hover { color: var(--ink); border-color: var(--ink); } }
+  @media (hover: hover) { .pv:hover { color: var(--ink); border-color: var(--ink); transform: translateY(-1px); } }
   .pvline { display: block; font-size: var(--t-11); font-weight: 400; color: var(--ink-2); line-height: 1.35; max-width: 34ch; text-wrap: pretty; margin-top: 2px; }
 </style>

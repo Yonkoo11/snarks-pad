@@ -6,7 +6,7 @@ import bs58 from "bs58";
 import nacl from "tweetnacl";
 import { AddressLookupTableAccount, Keypair, PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { cosignLaunch, holdLaunchKey } from "../src/dbc/cosign";
-import { sharedKeys } from "../src/dbc/lut";
+import { sharedKeys } from "../src/dbc/lutCreate";
 
 const PROGRAM = Keypair.generate().publicKey;
 const blockhash = () => bs58.encode(Keypair.generate().publicKey.toBytes());

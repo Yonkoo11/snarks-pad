@@ -10,7 +10,7 @@ import { PublicKey } from "@solana/web3.js";
 import * as sqds from "@sqds/multisig";
 import {
   ActivationType, BaseFeeMode, CollectFeeMode, DammV2DynamicFeeMode, MigratedCollectFeeMode, MigrationOption,
-  TokenAuthorityOption, TokenDecimal, TokenType, buildCurveWithMarketCap, feeNumeratorToBps, getFeeSchedulerMinBaseFeeNumerator,
+  TokenAuthorityOption, TokenDecimal, TokenType, buildCurveWithLiquidityWeights, buildCurveWithMarketCap, feeNumeratorToBps, getFeeSchedulerMinBaseFeeNumerator,
   DAMM_V2_MIGRATION_FEE_ADDRESS, type ConfigParameters, type PoolConfig,
 } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import BN from "bn.js";
@@ -52,19 +52,38 @@ export function assertWindowExact(feeBps: number, params: ConfigParameters): voi
   if (ends !== w.endNumerator) throw new Error(`the ${feeBps} bps window ends on numerator ${ends}, not ${w.endNumerator}`);
 }
 
+/** Optional curve shapes: 16 liquidity weights between the start and migration price. No shape = the reviewed single-segment curve. */
+export const CURVE_SHAPES = {
+  steady: Array.from({ length: 16 }, () => 1),
+  // thin early liquidity (the price climbs fast at first), a thick band, then a lighter tail; the 5/3 band height is tuned so the raise target matches steady's (about 666.67M, within 0.001%)
+  rocket: Array.from({ length: 16 }, (_, i) => (i < 3 ? 0.25 : i < 8 ? 5 / 3 : 0.8)),
+  wall: Array.from({ length: 16 }, (_, i) => 1 + 6 * Math.exp(-(((i - 7.5) / 3) ** 2))), // a thick band in the middle
+} as const;
+export type CurveShape = keyof typeof CURVE_SHAPES;
+
+/** Which shape a stored config is: the one whose full read-back passes, "default" for the reviewed single-segment curve, null if none match. The chain keeps no label, so the curve itself is the evidence. */
+export function detectShape(state: PoolConfig, feeClaimer: PublicKey, tierBps: number = DEFAULT_TIER_BPS, creatorPcts?: number[], typedCreatorPct?: number): CurveShape | "default" | null {
+  if (verifyConfigState(state, feeClaimer, tierBps, creatorPcts, typedCreatorPct).length === 0) return "default";
+  for (const shape of Object.keys(CURVE_SHAPES) as CurveShape[]) {
+    if (verifyConfigState(state, feeClaimer, tierBps, creatorPcts, typedCreatorPct, shape).length === 0) return shape;
+  }
+  return null;
+}
+
 /** The exact curve + launch window + fee + migration parameters of the config of tier `tierBps` (default: SNARKS 1%). Pure: no chain access. */
-export function buildConfigParams(tierBps: number = DEFAULT_TIER_BPS, typedCreatorPct?: number): ConfigParameters {
+export function buildConfigParams(tierBps: number = DEFAULT_TIER_BPS, typedCreatorPct?: number, shape?: CurveShape): ConfigParameters {
   const tier = typedCreatorPct === undefined ? requireTier(tierBps) : (requireTier(tierBps), customTier(tierBps, typedCreatorPct));
   const feeBps = curveFeeBps(tierBps);
   const window = windowScheduleOf(feeBps);
-  const params = buildCurveWithMarketCap({
+  const build = shape ? (p: Parameters<typeof buildCurveWithMarketCap>[0]) => buildCurveWithLiquidityWeights({ ...p, liquidityWeights: [...CURVE_SHAPES[shape]] }) : buildCurveWithMarketCap;
+  const params = build({
     token: {
       tokenType: TokenType.Token2022,
       tokenBaseDecimal: dbc.baseDecimals as TokenDecimal,
       tokenQuoteDecimal: dbc.quoteDecimals as TokenDecimal,
       tokenAuthorityOption: TokenAuthorityOption.Immutable,
       totalTokenSupply: dbc.totalSupply,
-      leftover: 0,
+      leftover: shape ? 1_000 : 0, // the weights builder needs rounding room: 1,000 of the billion supply goes to the leftover receiver
     },
     fee: {
       baseFeeParams: {
@@ -202,10 +221,10 @@ function checkTokenAndCurve(s: Rec, p: ConfigParameters, expect: Expect): void {
  * `tierBps` names the reviewed tier the config must be (default: the SNARKS 1% config), so a 2% config is a mismatch against
  * the 1% spec and the reverse: a config is accepted only for the tier it is asked about.
  */
-export function verifyConfigState(state: PoolConfig, feeClaimer: PublicKey, tierBps: number = DEFAULT_TIER_BPS, creatorPcts?: number[], typedCreatorPct?: number): string[] {
+export function verifyConfigState(state: PoolConfig, feeClaimer: PublicKey, tierBps: number = DEFAULT_TIER_BPS, creatorPcts?: number[], typedCreatorPct?: number, shape?: CurveShape): string[] {
   const spec = typedCreatorPct === undefined ? requireTier(tierBps) : customTier(tierBps, typedCreatorPct);
   creatorPcts ??= [spec.creatorFeePercentage];
-  const p = buildConfigParams(tierBps, typedCreatorPct);
+  const p = buildConfigParams(tierBps, typedCreatorPct, shape);
   const problems: string[] = [];
   const expect: Expect = (label, got, want) => {
     if (String(got) !== String(want)) problems.push(`${label}: on chain ${String(got)}, required ${String(want)}`);

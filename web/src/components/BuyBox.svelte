@@ -33,7 +33,9 @@
   $effect(() => onMode((m) => (mode = m)))
 
   let side = $state<'buy' | 'sell'>('buy')
-  let amount = $state('')
+  // Buy opens with 0.10 ZEC already in the field, so the quote (you pay, you get at least, fee in ZEC) is on the first paint, wallet or not; Sell opens empty
+  const START_BUY = '0.10'
+  let amount = $state(START_BUY)
   let slippageBps = $state(SLIPPAGE_DEFAULT_BPS)
   let customSlip = $state('')
   // the slippage chips are open on a wide screen and folded behind their summary on a phone, so Buy stays in the first screen
@@ -79,7 +81,7 @@
     return left > 0n ? left : 0n
   })
 
-  function pickSide(s: 'buy' | 'sell') { side = s; amount = ''; done = null }
+  function pickSide(s: 'buy' | 'sell') { side = s; amount = s === 'buy' ? START_BUY : ''; done = null }
   function pickSlip(bps: number) { slippageBps = bps; customSlip = '' }
   function typeSlip(e: Event) {
     customSlip = (e.currentTarget as HTMLInputElement).value
@@ -271,7 +273,7 @@
     font-size: var(--t-14); font-weight: 500; cursor: pointer;
     transition: background-color var(--d-fn) var(--ease), color var(--d-fn) var(--ease), box-shadow var(--d-fn) var(--ease), transform var(--d-fn) var(--ease);
   }
-  @media (hover: hover) { .pre:hover:not(:disabled):not([aria-pressed='true']) { background: var(--hover); } }
+  @media (hover: hover) { .pre:hover:not(:disabled):not([aria-pressed='true']) { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); } }
   .pre:active:not(:disabled) { background: var(--hover-strong); transition-duration: var(--d-press); }
   .pre[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
   .pre:disabled { opacity: .5; cursor: not-allowed; }

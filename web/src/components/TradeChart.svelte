@@ -286,7 +286,7 @@
   .canvas { position: absolute; inset: 0; }
   .over { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; text-align: center; padding: var(--s-4); pointer-events: none; }
   .over button { pointer-events: auto; }
-  .foot { font-size: var(--t-11); max-width: 90ch; margin: 0; }
+  .foot { font-size: var(--t-12); max-width: 90ch; margin: 0; }
   .foot a { color: inherit; }
   .warn { color: var(--bad); }
   @media (max-width: 640px) {

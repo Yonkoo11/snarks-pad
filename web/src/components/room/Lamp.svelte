@@ -21,7 +21,7 @@
     position: absolute; inset: 0; pointer-events: none; z-index: 1;
     background: radial-gradient(90% 70% at 72% 8%, hsl(38 90% 62% / calc(0.05 + var(--k) * 0.09)), transparent 60%);
     mix-blend-mode: multiply;
-    transition: background 2s linear;
+    transition: background 300ms var(--ease);
   }
   /* at night the lamp is the reason the papers stay readable: a touch stronger, blended as light */
   @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .lamp {

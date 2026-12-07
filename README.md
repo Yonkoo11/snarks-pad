@@ -42,6 +42,7 @@ Built for the Colosseum Crypto World's Fair (Zcash track) and the Superteam Mete
 - [What SNARKS pad is](#what-snarks-pad-is)
 - [Verify it yourself](#verify-it-yourself-in-90-seconds)
 - [What's real, and what we deliberately did not claim](#whats-real-and-what-we-deliberately-did-not-claim)
+- [Hedge your ZEC rewards](#hedge-your-zec-rewards-solana-perps-and-prediction-markets-hackathon-2026-12)
 - [Architecture](#architecture)
 - [How it works](#how-it-works)
 - [What it costs and how it behaves under load](#what-it-costs-and-how-it-behaves-under-load)
@@ -137,6 +138,33 @@ What this proves: the mainnet instance is running rounds, the ledger adds up to 
 | "Anonymous" | Not claimed, anywhere. The site says what is hidden (receiving addresses, per-holder amounts) and what is not (Solana balances, the batch and its total). |
 
 ---
+
+## Hedge your ZEC rewards (Solana Perps and Prediction Markets hackathon, 2026-12)
+
+A coin page's Rewards tab now has two ways to lock in what a payout is worth. Live on the devnet instance: https://test.snarks.fun (open any coin, Rewards tab).
+
+- **Perp short on Phoenix.** Read-only quote from Phoenix's public order book: the price you would really sell at, taker fee, funding per day, and how far ZEC must rise before a 1x/2x/3x short closes out. Nothing is sent.
+- **Prediction market on pm-AMM.** "ZEC at or above $760 by 2026-12-14 23:58 UTC", a real pm-AMM market on Solana devnet. One button creates a throwaway browser wallet with practice money; buying NO pays if ZEC falls. Resolved by us from Phoenix's ZEC oracle price (`ops/zec-market.cjs resolve`).
+
+Verify it yourself (each output came from a run on 2026-12-05/06):
+
+```bash
+node ops/hedge-backtest.cjs 24 | tail -1
+# {"hours":24,"rounds":28,"unhedgedStdev":6.7,"worstMove":"-11.93%","bestMove":"+12.10%","hedgedMean":"-0.02%","hedgedWorst":"-0.16%","hedgedBest":"+0.18%","hedgedStdev":0.083}
+cd web && bun test                                        # 364 pass, 0 fail
+cd ../engine && bun test test/pmamm-gas-policy.test.ts    # 14 pass, 0 fail
+```
+
+| Claim | Status |
+| --- | --- |
+| A real buy through the live site on a fresh wallet | Done: devnet tx `4TLZnaxVZfnsZRaT4EeDZ2Vioy4GAkWamQD9pQvHP2RnatM71vewKWnmcmW3UGaZDHjZCm8DTqc1sKJkKimCaCDg`, finalized |
+| Backtest: 1x short vs 28 real payout rounds, 24h | Payout-value spread 6.7% to 0.08%; fees and funding included; slippage, real funding path and liquidation not modelled |
+| Market resolves from an oracle | Exercised end to end on a 6-minute market; the $760 market ends 14 Dec, after judging |
+| Real funds | None: devnet practice money only; the market is resolved by Snarks, so the result is trusted, not trustless |
+| Phone layout, Solflare | Not tested |
+| Mainnet (snarks.fun) | Does not carry the practice market on purpose; the mainnet build refuses devnet code |
+
+The panel code is `web/src/components/HedgePanel.svelte` and `PredictPanel.svelte`; the helper that sends one-time devnet gas and practice dollars and proxies the RPC (key stays server-side) is `engine/scripts/pmamm-gas-relay.ts`, installed by `ops/pmamm-relay-install.sh`.
 
 ## Architecture
 

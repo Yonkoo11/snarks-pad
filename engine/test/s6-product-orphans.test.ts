@@ -6,7 +6,7 @@
 //   without holders. No chain here: the claim step is injected, the chain config check is a no-op.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Keypair } from "@solana/web3.js";
-import { config } from "../src/config";
+import { config, parseNoHolderFees } from "../src/config";
 import * as db from "../src/db";
 import { ORPHAN_RELEASE_TEAM_BPS, claimRemainingCoins, claimWindowStart, discardEmptyDraft, releaseStaleOrphans, type ClaimDeps } from "../src/epoch/engine";
 import { getTreasuryView } from "../src/ledger";
@@ -116,6 +116,131 @@ describe("no claim without an eligible holder", () => {
     const harvest = db.listEpochCoinHarvests(e).find((h) => h.mint === coin.mint);
     expect(harvest?.soldForZatsQuote).toBe("1000");
     expect(harvest?.teamZats).toBe("687");
+  });
+});
+
+// Owner rule 2026-11-16: with PAD_NO_HOLDER_FEES=team (ops/round.sh --collect-team) a coin nobody holds is claimed and the whole
+// claim is the team's, recorded under its mint with no holder share. Other launched coins in the shared database have no holder
+// either, so under this flag they are admitted too: their claim returns 0 here and records a 0 harvest (nothing to attribute).
+describe("PAD_NO_HOLDER_FEES=team: fees of a coin nobody holds are claimed for the team", () => {
+  const setMode = (mode: "pool" | "team") => { (config.epoch as { noHolderFees: "pool" | "team" }).noHolderFees = mode; };
+  const metas = (epochId: string, mint: string) => [`claim_team_collect:${epochId}:${mint}`, `claim_weights:${epochId}:${mint}`];
+  beforeEach(() => {
+    (config.epoch.snapshots as { minWindowSamples: number }).minWindowSamples = 0;
+    setMode("team");
+    cleanups.push(() => setMode("pool"));
+  });
+  const teamDeps = (coin: db.CoinRow, claim: () => Promise<bigint>, holdersNow: () => { wallet: string; balance: bigint }[] = () => []): ClaimDeps => ({
+    ensureConfig: async () => {},
+    claimCoin: async (_e, c) => (c.mint === coin.mint ? claim() : 0n),
+    currentHolders: async (mint) => (mint === coin.mint ? holdersNow() : []),
+  });
+
+  test("no eligible holder: one claim, the whole of it is the team's, nothing held, no skipped-draft mark, both marks gone", async () => {
+    const coin = launchedCoin();
+    let claims = 0;
+    const e = draft("2098-05-01T00:00:00.000Z");
+    cleanups.push(() => metas(e, coin.mint).forEach((k) => db.deleteMeta(k)));
+    await claimRemainingCoins(e, teamDeps(coin, async () => { claims += 1; return 1_000n; }));
+    expect(claims).toBe(1);
+    const harvest = db.listEpochCoinHarvests(e).find((h) => h.mint === coin.mint);
+    expect(harvest?.soldForZatsQuote).toBe("1000");
+    expect(harvest?.teamZats).toBe("1000");
+    expect(db.combineEpochCoinShares(e).size).toBe(0); // no holder share anywhere in the round
+    expect(db.getOrphanedCoinProceeds(coin.mint)).toBe(0n); // nothing held for later
+    expect(db.getMeta("claim_skipped_in_draft")).toBeNull(); // the coin was claimed, not skipped
+    for (const k of metas(e, coin.mint)) expect(db.getMeta(k)).toBeNull();
+  });
+
+  test("a bucket held from an earlier round joins the team's claim", async () => {
+    const coin = launchedCoin();
+    bucket(coin.mint, 500n, iso(Date.now() - DAY));
+    const e = draft("2098-05-02T00:00:00.000Z");
+    cleanups.push(() => metas(e, coin.mint).forEach((k) => db.deleteMeta(k)));
+    await claimRemainingCoins(e, teamDeps(coin, async () => 1_000n));
+    const harvest = db.listEpochCoinHarvests(e).find((h) => h.mint === coin.mint);
+    expect(harvest?.soldForZatsQuote).toBe("1500");
+    expect(harvest?.teamZats).toBe("1500");
+    expect(db.getOrphanedCoinProceeds(coin.mint)).toBe(0n);
+  });
+
+  test("a coin with an eligible holder splits as before under the flag (313/687 of 1,000)", async () => {
+    const coin = launchedCoin();
+    const holder = w();
+    const e = draft("2098-05-03T00:00:00.000Z");
+    cleanups.push(() => metas(e, coin.mint).forEach((k) => db.deleteMeta(k)));
+    await claimRemainingCoins(e, teamDeps(coin, async () => 1_000n, () => [{ wallet: holder, balance: 100n }]));
+    expect(db.combineEpochCoinShares(e).get(holder)).toBe(313n);
+    expect(db.listEpochCoinHarvests(e).find((h) => h.mint === coin.mint)?.teamZats).toBe("687");
+  });
+
+  test("the decision sticks: a claim started under team and resumed under pool still pays the team", async () => {
+    const coin = launchedCoin();
+    const e = draft("2098-05-04T00:00:00.000Z");
+    cleanups.push(() => metas(e, coin.mint).forEach((k) => db.deleteMeta(k)));
+    await claimRemainingCoins(e, teamDeps(coin, async () => { throw new Error("rpc hiccup, retried next run"); }));
+    expect(db.listEpochCoinHarvests(e).find((h) => h.mint === coin.mint)).toBeUndefined(); // the claim failed, nothing recorded
+    expect(db.getMeta(`claim_team_collect:${e}:${coin.mint}`)).toBe("1"); // the decision was written before the claim
+    setMode("pool");
+    await claimRemainingCoins(e, teamDeps(coin, async () => 1_000n));
+    expect(db.listEpochCoinHarvests(e).find((h) => h.mint === coin.mint)?.teamZats).toBe("1000");
+    expect(db.getOrphanedCoinProceeds(coin.mint)).toBe(0n);
+    for (const k of metas(e, coin.mint)) expect(db.getMeta(k)).toBeNull();
+  });
+
+  // ops/round.sh --collect-team-batch (owner choice 2026-11-16): the same rule inside a batch round, one Squads approval. The batch is
+  // built from every admitted coin, so a no-holder coin's claim is in it next to a holder coin's; the engine needs no change for that.
+  test("in a batch round the no-holder coin's claim is in the one batch next to a holder coin's; each is recorded by its own rule", async () => {
+    const teamCoin = launchedCoin();
+    const holderCoin = launchedCoin();
+    const holder = w();
+    const e = draft("2098-05-05T00:00:00.000Z");
+    cleanups.push(() => [teamCoin, holderCoin].forEach((c) => metas(e, c.mint).forEach((k) => db.deleteMeta(k))));
+    let batch: string[] = [];
+    const deps: ClaimDeps = {
+      ensureConfig: async () => {},
+      prepareRound: async (epochId, coins) => { expect(epochId).toBe(e); batch = coins.map((c) => c.mint); },
+      claimCoin: async (_e, c) => (c.mint === teamCoin.mint || c.mint === holderCoin.mint ? 1_000n : 0n),
+      currentHolders: async (mint) => (mint === holderCoin.mint ? [{ wallet: holder, balance: 100n }] : []),
+    };
+    await claimRemainingCoins(e, deps);
+    expect(batch).toContain(teamCoin.mint); // admitted under the flag, so its claim is in the batch
+    expect(batch).toContain(holderCoin.mint);
+    expect(db.getMeta(`claim_team_collect:${e}:${teamCoin.mint}`)).toBeNull(); // the mark was written before the batch and is gone after the harvest
+    const harvests = db.listEpochCoinHarvests(e);
+    expect(harvests.find((h) => h.mint === teamCoin.mint)?.teamZats).toBe("1000"); // the whole claim is the team's
+    expect(harvests.find((h) => h.mint === holderCoin.mint)?.teamZats).toBe("687"); // the holder coin splits as before
+    expect(db.combineEpochCoinShares(e).get(holder)).toBe(313n);
+  });
+
+  test("a batch that cannot be built pays nothing and keeps the team mark; the resume (batch flag along) pays the team", async () => {
+    const coin = launchedCoin();
+    const e = draft("2098-05-06T00:00:00.000Z");
+    cleanups.push(() => metas(e, coin.mint).forEach((k) => db.deleteMeta(k)));
+    let claims = 0;
+    const deps = (prepare: () => Promise<void>): ClaimDeps => ({
+      ensureConfig: async () => {},
+      prepareRound: prepare,
+      claimCoin: async (_e, c) => { if (c.mint === coin.mint) claims += 1; return c.mint === coin.mint ? 1_000n : 0n; },
+      currentHolders: async () => [],
+    });
+    await claimRemainingCoins(e, deps(async () => { throw new Error("batch add still in flight"); }));
+    expect(claims).toBe(0); // nothing claimed: no coin is paid when the batch is not ready
+    expect(db.listEpochCoinHarvests(e)).toHaveLength(0);
+    expect(db.getMeta(`claim_team_collect:${e}:${coin.mint}`)).toBe("1"); // the decision stays for the resume
+    await claimRemainingCoins(e, deps(async () => {}));
+    expect(claims).toBe(1);
+    expect(db.listEpochCoinHarvests(e).find((h) => h.mint === coin.mint)?.teamZats).toBe("1000");
+    expect(db.combineEpochCoinShares(e).size).toBe(0);
+    for (const k of metas(e, coin.mint)) expect(db.getMeta(k)).toBeNull();
+  });
+
+  test("the env value is pool by default and refuses anything but pool or team", () => {
+    expect(parseNoHolderFees(undefined)).toBe("pool");
+    expect(parseNoHolderFees("")).toBe("pool");
+    expect(parseNoHolderFees("team")).toBe("team");
+    expect(() => parseNoHolderFees("Team")).toThrow(/PAD_NO_HOLDER_FEES/);
+    expect(() => parseNoHolderFees("1")).toThrow(/PAD_NO_HOLDER_FEES/);
   });
 });
 

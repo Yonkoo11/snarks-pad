@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "config:create": "bun scripts/config-create.ts",
     "lut:create": "bun scripts/lut-create.ts",
+    "lut:check": "bun scripts/lut-check.ts",
     "squads:create": "bun scripts/squads-create.ts",
     "keeper": "bun scripts/keeper.ts"
   },

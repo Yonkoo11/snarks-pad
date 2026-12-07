@@ -47,8 +47,6 @@ research/
 # off-server backup copies pulled to the owner Mac (encrypted, still never committed)
 backups-remote/
 
-# agent worktrees
-.claude/
 
 # launch-post teaser runs (video, work tree with packages)
 brag-output*/
@@ -81,7 +79,6 @@ audit/
 brand/
 design/measure/
 ai/
-CLAUDE.md
 design/copy-audit-2026-10-07 review-2026-10-04 review-2026-10-04b review-2026-10-04c review-2026-10-04d review-2026-10-05 review-2026-10-05-board review-2026-10-05-form2 review-2026-10-05-form3 review-2026-10-05-window review-2026-10-06 showcase-coins social test-coin/
 brand/partnership/
 updates-video/video/engine/
@@ -107,3 +104,4 @@ video/engine-2026-10-10-000256/
 video/engine/
 video/my-voice/
 video/vo-err.txt
+pmamm-gas-seen.json

@@ -90,8 +90,8 @@
     margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-2); min-height: 44px; min-width: 44px; justify-content: center;
     border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 26px; line-height: 1; cursor: pointer; border-radius: var(--r-md);
   }
-  .x kbd { font-size: var(--t-11); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 1px 5px; color: var(--ink-3); }
-  @media (hover: hover) { .x:hover { background: var(--hover); } }
+  .x kbd { font-size: var(--t-11); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 1px 5px; color: var(--ink-3); background: var(--paper-2); }
+  @media (hover: hover) { .x:hover { background: var(--hover); transform: translateY(-1px); } }
   .sbody { overflow-y: auto; overscroll-behavior: contain; padding: var(--s-5); display: grid; grid-auto-rows: max-content; gap: var(--s-5); align-content: start; }
 
   @media (max-width: 640px) {

@@ -518,6 +518,10 @@ export const mock: Api = {
     if (BigInt(amount) <= 0n) throw new ApiError(400, 'nothing_to_claim')
     return { tx: unsignedTx(wallet, `claim ${c.symbol} ${chosen}`), kind: chosen, claimableZats: amount }
   },
+  async sponsorClaimFee(_mint, _wallet) {
+    await wait()
+    return { signature: 'mock-sponsor-sig', lamports: '5000000' }
+  },
   async creatorClaimShieldedTx(mint, wallet, kind) {
     return mock.creatorClaimTx(mint, wallet, kind)
   },
@@ -836,7 +840,8 @@ export const mock: Api = {
     return {
       txs: [
         { to: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', data: '0x095ea7b3' + word('0x777777779d229cdf3110e9de47943791c26300ef') + word(body.amountUsdc), value: '0', chainId: 8453 },
-        { to: '0x777777779d229cdf3110e9de47943791c26300ef', data: '0x1abcbe63' + word(32n) + '0'.repeat(256), value: '0', chainId: 8453 },
+        // EscrowV2.createDeposit head: offset, token, amount, range min/max, three tail offsets, delegate 0, Peer's IntentGuardian, retainOnEmpty 0
+        { to: '0x777777779d229cdf3110e9de47943791c26300ef', data: '0xab3532c8' + word(32n) + word('0x833589fcd6edb6e08f4c7c32d4f71b54bda02913') + word(body.amountUsdc) + word(1n) + word(body.amountUsdc) + word(0x140n) + word(0x180n) + word(0x240n) + word(0n) + word('0x83671606454fa72ba1e2831e18c5090d25629414') + word(0n) + '0'.repeat(256), value: '0', chainId: 8453 },
       ],
       steps: [{ kind: 'approve', description: 'Let Peer move the USDC' }, { kind: 'createDeposit', description: 'Open the cash order' }],
       handle: body.handle.replace(/^@/, ''), baseAddress: body.baseAddress, amountUsdc: body.amountUsdc,

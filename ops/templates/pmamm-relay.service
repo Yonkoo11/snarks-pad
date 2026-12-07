@@ -1,0 +1,28 @@
+[Unit]
+Description=pm-AMM practice market helper (devnet gas, practice dollars, RPC proxy)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Its own throwaway user: no access to any instance's keys or data. It holds a DEVNET wallet and one RPC key, nothing else.
+DynamicUser=yes
+StateDirectory=pmamm-relay
+WorkingDirectory=/opt/snarks/repo/engine
+# root reads these and hands them over; the service never sees /etc/snarks.
+LoadCredential=sponsor:/etc/snarks/pmamm-sponsor.json
+EnvironmentFile=/etc/snarks/pmamm-relay.env
+Environment=PMAMM_SPONSOR_KEYPAIR=%d/sponsor
+Environment=PMAMM_GAS_SEEN=/var/lib/pmamm-relay/seen.json
+Environment=PORT=8790
+Environment=ALLOW_ORIGINS=https://test.snarks.fun
+ExecStart=/opt/snarks/bin/bun scripts/pmamm-gas-relay.ts
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

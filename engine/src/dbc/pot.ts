@@ -124,10 +124,25 @@ export function buildPadPot(read: Array<Accrued & { tierBps: number; creatorPct?
   return { accruedZats: total.toString(), holdersZats: holders.toString(), teamZats: team.toString(), coins: read.length, unread, nextPayoutAt, asOf: new Date(oldest).toISOString() };
 }
 
+/** A coin refused as `paced` (the shared RPC queue was full of other reads at that moment, nothing wrong with the chain) is asked again after a short wait,
+ * so a burst elsewhere no longer leaves most of the pot unread (2026-11-20: 18 of 42 coins unread on the live page, 42 failing at once at 14:56, 15:25, 17:05). */
+export const PACED_RETRIES = 3;
+export const PACED_RETRY_WAIT_MS = 1_500;
+export async function readWhenPaced<T>(read: () => Promise<T>, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await read();
+    } catch (e) {
+      if (attempt >= PACED_RETRIES || !/\(paced\)/.test((e as Error)?.message ?? "")) throw e;
+      await sleep(PACED_RETRY_WAIT_MS);
+    }
+  }
+}
+
 async function readPadPot(coins: CoinRow[]): Promise<PadPotView> {
   // One coin at a time: all coins at once overran the RPC pacer's queue, so pot reads failed as `paced` and starved launches of their chain turns.
   const results: PromiseSettledResult<Accrued>[] = [];
-  for (const c of coins) results.push(...(await Promise.allSettled([accruedFees(c)])));
+  for (const c of coins) results.push(...(await Promise.allSettled([readWhenPaced(() => accruedFees(c))])));
   const read: Array<Accrued & { tierBps: number; creatorPct: number }> = [];
   for (const [i, r] of results.entries()) {
     try {
@@ -144,7 +159,10 @@ let padPotKept: { atMs: number; coins: string; value: Promise<PadPotView> } | nu
 
 /** The last pot that was read in full, for the same coin list: served while a fresh read runs or fails (2026-10-28: /api/pot was a 503 for good once the
  * per-coin reads, one at a time, outgrew the route's 4 s deadline on a slow RPC). */
-let padPotLastGood: { coins: string; value: PadPotView } | null = null;
+let padPotLastGood: { coins: string; value: PadPotView; atMs: number } | null = null;
+
+/** How old the last good pot may be and still be served while a fresh read runs. Older than this, the caller waits for the fresh read (or gets its error): 2026-11-19 the first visitor after a quiet spell was shown a pot from 18 hours before, with 25 of 42 coins missing. */
+export const PAD_POT_STALE_MAX_MS = Number(process.env.PAD_PAD_POT_STALE_MAX_MS ?? 600_000);
 
 /** The pad's pot for `coins` (the board's launched coins), read at most once per PAD_POT_MAX_AGE_MS for the same list. Once a read has succeeded, a later
  * one that is due runs in the background and the last good pot is served meanwhile; a failed read is not kept. */
@@ -156,13 +174,13 @@ export function padPotOf(coins: CoinRow[], now: number = Date.now()): Promise<Pa
   padPotKept = kept;
   value.then(
     (v) => {
-      padPotLastGood = { coins: key, value: v };
+      padPotLastGood = { coins: key, value: v, atMs: now };
     },
     () => {
       if (padPotKept === kept) padPotKept = null;
     },
   );
-  if (padPotLastGood && padPotLastGood.coins === key) return Promise.resolve(padPotLastGood.value);
+  if (padPotLastGood && padPotLastGood.coins === key && now - padPotLastGood.atMs < PAD_POT_STALE_MAX_MS) return Promise.resolve(padPotLastGood.value);
   return value;
 }
 

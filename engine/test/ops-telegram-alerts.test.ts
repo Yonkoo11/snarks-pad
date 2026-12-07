@@ -144,6 +144,20 @@ describe("ops/healthcheck.sh sends the health message to Telegram", () => {
     expect(messageOf(shorter.err)).toContain("payout round overdue by 0h 30m");
   }, 20_000);
 
+  test("a counter moving inside the same problem is not a new text (2026-11-07 to 11-17: 'overdue by 219h 42m' then '47m' sent every 5 minutes, 1,935 messages)", () => {
+    const w = health("yes");
+    const sends = () => w.calls().filter((c) => c.cfg.includes("sendMessage")).length;
+    const r1 = w.check({ ...TG, FAKE_TREASURY: treasury({ nextEpochAt: iso(3 * 60 + 5) }) });
+    expect([r1.code, sends()]).toEqual([1, 1]);
+    expect(messageOf(r1.err)).toContain("overdue by 3h 5m");
+    const r2 = w.check({ ...TG, FAKE_TREASURY: treasury({ nextEpochAt: iso(3 * 60 + 10) }) }); // five minutes later: the journal gets it, the phone does not
+    expect([r2.code, sends()]).toEqual([1, 1]);
+    expect(messageOf(r2.err)).toContain("overdue by 3h 10m");
+    const r3 = w.check({ ...TG, FAKE_TREASURY: treasury({ paused: true, nextEpochAt: iso(3 * 60 + 15) }) }); // a different problem: sent at once
+    expect([r3.code, sends()]).toEqual([1, 2]);
+    expect(after(w.calls().at(-1)!.argv, "--data-urlencode").join(" ")).toContain("payouts are PAUSED");
+  }, 30_000);
+
   test("a standing problem reaches the phone once, again only after PAD_HEALTH_REPEAT_MINUTES or when its text changes, and its recovery once (2026-10-07: the same line every 5 minutes)", () => {
     const w = health("no");
     const sends = () => w.calls().filter((c) => c.cfg.includes("sendMessage")).length;

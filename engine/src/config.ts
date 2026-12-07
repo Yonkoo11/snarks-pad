@@ -291,6 +291,10 @@ export const config = {
     // Fees held for a coin that had no eligible holder (coin_orphaned_zats) join the next paying round once held this long: 25% to the team, the
     // rest pro rata to the holders that round pays (audit S6, product decision 1). The coin's own holders get them sooner if any appear.
     orphanReleaseDays: safeInt("PAD_ORPHAN_RELEASE_DAYS", 30, 1),
+    // Fees of a coin with no eligible holder at the payout: "pool" (default) leaves them unclaimed on the curve for the round that has one
+    // (audit S6, product decision 1); "team" claims them and the whole claim is the team's (owner rule 2026-11-16, ops/round.sh
+    // --collect-team: one-shot command line only, never the service env). Decided per coin before its claim starts (engine.ts admitCoin).
+    noHolderFees: parseNoHolderFees(process.env.PAD_NO_HOLDER_FEES),
     // Payout policy (plan 4 review 2026-09-30). A Solana ZEC payout to a wallet
     // with no ZEC token account must exceed the account rent, else it carries:
     // 0.00204 SOL ~ $0.41 (SOL $200 assumed, ZEC $1,587.48 F-033) ~ 25.8k zats,
@@ -468,6 +472,12 @@ export function parsePublicBaseUrl(raw: string | undefined, port: number): strin
   const origin = u && /^https?:$/.test(u.protocol) && !u.username && !u.password && u.pathname === "/" && !u.search && !u.hash ? u.origin : null;
   if (!origin || origin.length > 100) throw new Error(`PUBLIC_BASE_URL must be an http(s) origin of at most 100 characters, like https://snarks.fun (no path, query or login), got ${JSON.stringify(text)}`);
   return origin;
+}
+
+export function parseNoHolderFees(raw: string | undefined): "pool" | "team" {
+  if (raw === undefined || raw === "" || raw === "pool") return "pool";
+  if (raw === "team") return "team";
+  throw new Error(`PAD_NO_HOLDER_FEES must be "pool" or "team", got ${JSON.stringify(raw)}`);
 }
 
 function parseTeamShareBps(raw: string | undefined): number {

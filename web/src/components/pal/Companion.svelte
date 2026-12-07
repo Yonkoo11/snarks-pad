@@ -661,11 +661,11 @@
   .fig:focus-visible .body { outline: 3px solid var(--pink); border-radius: var(--r-sm); }
   /* the ground contact: a flat shape under the feet that the hop shrinks and pales with height (not part of the drawing) */
   .shadow { position: absolute; left: 12%; right: 12%; bottom: -3px; height: 8px; border-radius: 50%; background: rgb(43, 36, 32); opacity: .22; filter: blur(1.5px); }
-  .look { display: block; width: 100%; height: 100%; transform-origin: 50% 100%; transform: rotate(var(--look, 0deg)); transition: transform 380ms cubic-bezier(.2, .8, .2, 1); }
+  .look { display: block; width: 100%; height: 100%; transform-origin: 50% 100%; transform: rotate(var(--look, 0deg)); transition: transform 300ms cubic-bezier(.2, .8, .2, 1); }
   .breathe { display: block; width: 100%; height: 100%; transform-origin: 50% 100%; animation: breathe 3.2s ease-in-out infinite; }
   .breathe.bob { animation: bob 2.6s ease-in-out infinite; }
   .breathe.doze { animation: doze 3.6s ease-in-out infinite alternate; }
-  .breathe.deep { animation: doze 5s ease-in-out infinite alternate; opacity: .88; scale: .94; transition: scale 600ms var(--ease), opacity 600ms var(--ease); }
+  .breathe.deep { animation: doze 5s ease-in-out infinite alternate; opacity: .88; scale: .94; transition: scale 300ms var(--ease), opacity 300ms var(--ease); }
   .body { display: block; width: 100%; height: 100%; transform-origin: 50% 100%; user-select: none; -webkit-user-drag: none; pointer-events: none; }
   @keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, 1.04); } }
   @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
@@ -695,6 +695,6 @@
   .sh-b button { min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-xs); background: var(--paper-3); color: var(--ink); font: inherit; font-size: var(--t-14); font-weight: 700; cursor: pointer; }
   .menu button { min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-xs); background: none; color: var(--ink); font: inherit; font-size: var(--t-14); font-weight: 700; text-align: left; cursor: pointer; white-space: nowrap; }
   .menu button[aria-checked='true'] { background: var(--ink); color: var(--paper); }
-  @media (hover: hover) { .menu button:hover:not([aria-checked='true']) { background: var(--hover); } }
+  @media (hover: hover) { .menu button:hover:not([aria-checked='true']) { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); } }
   @media (prefers-reduced-motion: reduce) { .breathe, .breathe.bob, .breathe.doze, .breathe.deep { animation: none; } .look { transition: none; } .bubble, .menu, .shelf { animation: none; } .pal.on { transition: none; } .shadow { display: none; } }
 </style>

@@ -109,6 +109,9 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
     madeSaved = true
   }
+  // Noir has not confirmed its signatures stay the same across restart, V1 to V2, reinstall and a second device (docs/capabilities.md, noir-launch-solana-free).
+  // Until that run passes the launch option is hidden; coins already launched this way still unlock on their own page.
+  const NOIR_CREATOR = import.meta.env.VITE_NOIR_CREATOR === '1'
   async function useNoirCreator() {
     keyErr = ''
     if (noirPass !== noirPass2) { keyErr = 'The two passphrases are not the same. Type it again.'; return }
@@ -707,7 +710,7 @@
             {:else if walletCheck.kind === 'same'}<small class="error">That is the one-time launch key. Name a wallet you keep.</small>
             {:else if touched && walletCheck.kind === 'none'}<small class="error">Required: the launch key is thrown away, so the fees need a wallet you keep.</small>{/if}
           </label>
-          {#if noirHere}
+          {#if noirHere && NOIR_CREATOR}
             <button class="btn" type="button" onclick={makeOne}>{made === '' ? 'Make a passphrase for me' : 'Make another'}</button>
             {#if usingMade}
               <p class="mono" aria-label="Your passphrase" style="user-select: all; font-size: 1.1em">{made}</p>
@@ -808,7 +811,7 @@
   @media (max-width: 760px) { .three { grid-template-columns: 1fr; } }
   .warn { background: var(--warn-bg); color: var(--warn-ink); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); }
   .confirm { display: flex; gap: var(--s-2); align-items: center; }
-  .held { display: grid; gap: var(--s-3); border: 2px solid var(--pink); border-radius: var(--r-sm); padding: var(--s-3) var(--s-4); }
+  .held { display: grid; gap: var(--s-3); border: 2px solid var(--pink); border-radius: var(--r-sm); padding: var(--s-3) var(--s-4); background: var(--paper-2); }
   .held p { margin: 0; }
   .buy { border: 0; padding: 0; margin: 0; display: grid; gap: var(--s-2); }
   .buy legend { padding: 0; font-size: var(--t-sm, 0.875rem); }
@@ -823,7 +826,7 @@
   .kicker { margin: 0; font-size: var(--t-12, 12px); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
   .deposit .h2 { margin: 0; }
   .deposit .h2 .hot { font-weight: 800; }
-  .addr { border: 2px solid var(--pink); }
+  .addr { border: 2px solid var(--pink); box-shadow: var(--sh-1); }
   .musts, .steps { margin: 0; padding-left: var(--s-5); display: grid; gap: var(--s-2); }
   .steps { list-style: decimal; color: var(--ink-2); }
   .small { font-size: var(--t-12, 12px); }

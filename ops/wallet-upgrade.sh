@@ -15,4 +15,4 @@ for i in snarks snarksm; do
   ssh -o BatchMode=yes "$HOST" "sudo /opt/$i/repo/ops/svc-run.sh bash -c '$BIN wallet -w \"\$TREASURY_WALLET_DIR\" upgrade -i \"\$TREASURY_IDENTITY_FILE\" 2>&1 | tail -3 && $BIN wallet -w \"\$TREASURY_WALLET_DIR\" sync 2>&1 | tail -3'" | cut -c1-200
   echo "$i: ok"
 done
-echo "Both wallets upgraded and synced. Tell Claude; the round resumes next."
+echo "Both wallets upgraded and synced. The round resumes next."

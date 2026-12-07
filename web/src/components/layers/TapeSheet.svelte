@@ -14,5 +14,5 @@
 <style>
   .ts { display: grid; gap: var(--s-3); }
   .tnote { font-size: var(--t-14); }
-  .box { height: min(60svh, 560px); border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+  .box { height: min(60svh, 560px); border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--paper-2); }
 </style>

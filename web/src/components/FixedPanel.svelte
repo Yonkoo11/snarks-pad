@@ -49,7 +49,7 @@
       {#each shown as f (f.id)}
         {@const url = f.address ? solscanAccountUrl(f.address, mode) : null}
         <li class:no={f.warn}>
-          <span class="mark mono" aria-hidden="true">{f.warn ? '!' : '✓'}</span>
+          <span class="mark mono" aria-hidden="true">{#if f.warn}!{:else}<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5l3 3 6-7" /></svg>{/if}</span>
           <p class="body"><strong>{f.label}:</strong> {f.value}{#if url}{' '}<a class="verify" href={url} target="_blank" rel="noopener noreferrer" aria-label="Verify {f.label.toLowerCase()} on Solscan">Verify<span aria-hidden="true"> ↗</span></a>{/if}</p>
         </li>
       {/each}

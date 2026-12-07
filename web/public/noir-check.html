@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Noir signature check, SNARKS pad</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:24px 16px;background:#f6f1e7;color:#1d1b18}
+h1{font-size:22px;margin:0 0 8px}button,input,select{font:inherit;padding:8px 12px;border:2px solid #1d1b18;border-radius:6px;background:#fff}
+button{cursor:pointer;background:#e8478b;color:#fff;font-weight:600}.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}td,th{border-bottom:1px solid #c9c0ae;padding:6px 4px;text-align:left;word-break:break-all}
+.ok{color:#0a7a3b;font-weight:700}.bad{color:#b3201a;font-weight:700}small{color:#5b564d}
+@media (prefers-color-scheme:dark){body{background:#17150f;color:#efe9da}input,select{background:#25221a;color:#efe9da;border-color:#efe9da}td,th{border-color:#3a362b}small{color:#a79f8c}}
+</style></head><body>
+<h1>Noir signature check</h1>
+<p>Does Noir sign the same text to the same signature every time? Run it once per case, in this order, then read the verdict. Nothing leaves this page; results stay in this browser.</p>
+<div class="row"><select id="case"><option>first run</option><option>after browser restart</option><option>after V1 to V2 upgrade</option><option>after reinstall, same seed</option><option>second device</option></select>
+<button id="go">Sign the key text in Noir</button></div>
+<p id="msg"></p>
+<table id="t"><thead><tr><th>Case</th><th>Signature (first 16 / last 8)</th><th>Same as first run</th></tr></thead><tbody></tbody></table>
+<p id="verdict"></p>
+<div class="row"><button id="copy">Copy results to send to Noir</button><button id="clear" style="background:#fff;color:#1d1b18">Clear</button></div>
+<small>Second device: its results live in that browser, so copy them from there and compare the signature lines by eye.</small>
+<script>
+const TEXT='snarks.fun creator key, version 1\n\nSigning this builds the Solana key that owns your coins\u2019 creator fees on snarks.fun.\nSign it only on snarks.fun. If any other site asks you to sign this exact text, refuse.';
+const KEY='noir-check-runs';
+const $=id=>document.getElementById(id);
+let runs=[];try{runs=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(runs))}catch{}};
+const cell=(tr,text,cls)=>{const td=document.createElement('td');if(cls){const sp=document.createElement('span');sp.className=cls;sp.textContent=text;td.append(sp)}else td.textContent=text;tr.append(td)};
+const note=(el,text,cls)=>{el.replaceChildren();if(!text)return;const sp=document.createElement('span');if(cls)sp.className=cls;sp.textContent=text;el.append(sp)};
+function draw(){
+  const first=runs[0];
+  const body=$('t').tBodies[0];body.replaceChildren();
+  runs.forEach((r,i)=>{
+    const tr=document.createElement('tr');
+    cell(tr,r.label);cell(tr,r.sig.slice(0,16)+'\u2026'+r.sig.slice(-8));
+    if(i===0)cell(tr,'(baseline)');else if(r.sig===first.sig&&r.pub===first.pub)cell(tr,'identical','ok');else cell(tr,'DIFFERENT','bad');
+    body.append(tr)});
+  const bad=runs.slice(1).filter(r=>r.sig!==first.sig||r.pub!==first.pub).length;
+  if(runs.length<2)note($('verdict'),'');
+  else if(bad)note($('verdict'),bad+' run(s) differ from the first. A creator key built from this wallet would not come back after that case, so Noir-only launch stays off.','bad');
+  else note($('verdict'),'All '+runs.length+' runs identical so far.','ok');
+}
+$('go').onclick=async()=>{
+  const w=window.noirwallet;if(!w||!w.zcash||typeof w.zcash.request!=='function'){$('msg').textContent='Noir is not installed in this browser.';return}
+  $('msg').textContent='Waiting for Noir\u2026';
+  try{
+    try{await w.zcash.request({method:'zcash_requestAccounts'})}catch{}
+    const sign=()=>w.zcash.request({method:'zcash_signMessage',params:[TEXT,{signingMode:'derived'}]});
+    const a=await sign();
+    const b=await sign();
+    if(a.signature!==b.signature){note($('msg'),'Two signatures in a row differ. Stop and tell Noir.','bad');return}
+    runs.push({label:$('case').value,sig:a.signature,pub:a.pubkey,at:new Date().toISOString(),ver:w.version||''});save();draw();$('msg').textContent='Saved.';
+  }catch(e){$('msg').textContent='Noir said: '+(e&&e.message||e)}
+};
+$('copy').onclick=async()=>{const t=runs.map(r=>`${r.label}\nsignature: ${r.sig}\npubkey: ${r.pub}\nNoir ${r.ver} at ${r.at}`).join('\n\n');try{await navigator.clipboard.writeText(t);$('msg').textContent='Copied.'}catch{$('msg').textContent='Copy failed; select the table instead.'}};
+$('clear').onclick=()=>{runs=[];save();draw();$('msg').textContent=''};
+draw();
+</script></body></html>

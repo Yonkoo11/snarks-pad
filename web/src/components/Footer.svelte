@@ -2,7 +2,7 @@
   import { X_HANDLE } from '../lib/site'
   import { pal } from '../lib/pal.svelte'
   const product = [
-    ['/', 'Pad'], ['/coins', 'Coins'], ['/launch', 'Launch a coin'], ['/shielded', 'Shielded delivery'], ['/payouts', 'Payouts'], ['/stats', 'Stats'], ['/how', 'How it works'],
+    ['/', 'Pad'], ['/coins', 'Coins'], ['/launch', 'Launch a coin'], ['/shielded', 'Shielded delivery'], ['/payouts', 'Payouts'], ['/stats', 'Stats'], ['/how', 'How it works'], ['/developers', 'Developers'],
   ] as const
   const legal = [['/terms', 'Terms of use'], ['/privacy', 'Privacy'], ['/risk', 'Risk notice']] as const
 </script>
@@ -56,7 +56,7 @@
   .meta { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); font-size: var(--t-14); color: var(--ink-3); }
   .meta a { color: var(--ink-2); display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; }
   .snarks { border: 0; background: none; padding: 0; margin: -12px 0; min-height: 44px; display: inline-flex; align-items: center; font: inherit; color: var(--ink-2); cursor: pointer; }
-  @media (hover: hover) { .snarks:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; color: var(--ink); } }
+  @media (hover: hover) { .snarks:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; color: var(--ink); transform: translateY(-1px); } }
   @media (max-width: 800px) {
     .cols { grid-template-columns: 1fr 1fr; }
     .brandcol { grid-column: 1 / -1; }

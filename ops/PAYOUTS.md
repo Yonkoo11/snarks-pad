@@ -73,6 +73,11 @@ Mainnet keys and accounts (public):
 
 Compute splits from the engine's numbers, not by hand. A hand split of SARAH was wrong once (2026-11-06).
 
+- A coin with no eligible holder at the payout is not claimed; its fees stay on the curve (default,
+  `PAD_NO_HOLDER_FEES=pool`). `--collect-team` sets `team` for one round: such a coin is claimed and the
+  whole claim is the team's, recorded under the coin's mint with no holder share (owner rule 2026-11-16).
+  The choice is written per coin before its claim starts, so a resume finishes it the same way.
+
 ## 5. Carried rows
 
 - `carried:new_account_below_rent`: the holder's reward is smaller than the rent for a new ZEC token
@@ -93,12 +98,22 @@ Carried money is in the `carry` table and is owed. It is not lost and not "paid"
 | `--all-holders-full` | same, and the 30,000-zat new-account minimum dropped to 1 |
 | `--pay-everyone` | team 0, every minimum dropped to 1, closed accounts paid too |
 | `--team-bps N [wallets]` | team share N bps for this run, listed wallets left out, every minimum dropped (owner one-off, 2026-10-28) |
-| `--batch`, `--batch-closed`, `--batch-team-bps N` | one Squads batch per round; **not chosen** for mainnet rounds (owner decision 2026-11-07) |
+| `--collect-team` | plain round, and a coin nobody holds is claimed for the team (section 4); one Squads proposal per such coin (owner rule 2026-11-16) |
+| `--collect-team-batch` | the same rule in a batch round: every claim, the no-holder coins' included, in one Squads batch, one approval; holds only the surplus, and the flag must ride along on any resume of that round (owner choice 2026-11-16) |
+| `--batch-pay-everyone` | batch round, normal team share, every holder minimum dropped to 1 zat, closed accounts reopened (keeper pays 1,488,440 lamports per account), shielded sent under its floor; the flag must ride along on a resume (owner choice 2026-11-23) |
+| `--pay-carried` | plain round that claims nothing new (no Squads proposal) with every minimum dropped, both shielded swap floors included (`PAD_SHIELDED_MIN_SWAP_ZATS` and the bridge guard `PAD_SWAP_MIN_ZATS`); pays what an earlier round carried (2026-11-23) |
+| `--batch`, `--batch-closed`, `--batch-team-bps N` | one Squads batch per round, one approval; holds only the surplus (the DAMM position is claimed); the batch flag must ride along on a resume. Per-coin was the mainnet default on 2026-11-07; `--batch-team-bps 0` ran 2026-11-15 (section 8) |
 
 Default is the plain round. Any other flag needs the owner's go in the same chat.
 
 `round.sh` runs the preflight itself before any paying mode and refuses on a FAIL. `PAYOUT_PREFLIGHT=skip`
 bypasses it: owner's go in the same chat only, and the skip is printed on the record.
+
+Before the preflight, `round.sh` checks that every `PAD_*` name on the chosen command line is read by the
+engine the server actually runs (`/opt/<instance>/repo/engine/src`, read-only over ssh) and refuses with
+the server's commit if one is not. The flag a server does not know is dropped without a word by `env`,
+so the round runs in another mode (section 8, 2026-11-16). The fix is always `bash ops/update-instance.sh
+<instance>` first; there is no bypass.
 
 Ledger row tags you will see in `payouts.sig`: a real Solana signature (sent), `fallback_solana:<sig>`
 (a shielded holder paid on Solana instead), `zcash-intent:<time>` (shielded, waiting on the Zcash
@@ -118,6 +133,8 @@ to send), NULL (not attempted yet).
   `snarks-keeper` (they read the pin at start), opens each wallet read-only and ends with the preflight.
   `snarksm-keeper` is never started by it.
 - Posting any reply to a holder. Drafts only; the owner posts.
+- Running `--collect-team` or `--collect-team-batch`: both move fees nobody holds to the team; the first opens one
+  proposal per coin, the second one batch for the whole round.
 
 ## 8. Lessons, dated
 
@@ -125,6 +142,10 @@ to send), NULL (not attempted yet).
   to the real unit double-ticked the ledger. Preflight lists those units; stop them before a round.
 - **2026-11-06, stale team row.** A team transfer row from an older epoch was still unsent while a
   new round ran. Postflight counts unsent rows per epoch, not just the latest.
+- **2026-11-16, fees nobody holds.** The no-holder rule (audit S6) kept fees on the curve with no way
+  out: six coins (JOSE, ZEBRIGRADE, ZCAT x2, PINKPIZZA, RIBBIT) held ~0.058 ZEC that no round could
+  claim, and no held bucket existed for the 30-day release to act on. The owner's rule: collect them
+  to the team, one round at a time, `--collect-team`.
 - **2026-11-07, NU7.** Zcash mainnet activated NU7 at height 3,543,405 on 2026-11-03. The signing
   tool on the server (commit 5a26ee8, zcash_protocol 0.10.5) signs with the old branch id and every
   shielded send is rejected with "incorrect consensus branch id". The round paid 166 Solana holders
@@ -155,6 +176,14 @@ to send), NULL (not attempted yet).
   wrong port looks healthy. Use the instance table above.
 - **2026-11-07, unexpected proposal.** A plain round opened a Squads proposal for a fourth curve
   coin. Run the proposals list after every claim step and before telling the owner "done".
+
+- **2026-11-15, round claimed nothing.** With the keeper off nothing takes holder samples, and a coin is claimed only with 3 samples in its window. `--batch-team-bps 0` ran, wrote an `ok` epoch with harvested 0. Fix: `bash ops/round.sh snarksm --take` three times (a minute apart worked) before the round.
+- **2026-11-16, flag the server never heard of.** `--collect-team-batch` ran against a server still on 4e63afd, three save points before the team rule existed. `env` passed `PAD_NO_HOLDER_FEES=team` to an engine that never reads it, so the round ran as `--batch`: Squads #67 is a plain batch of 3 claims, and the 20 no-holder coins stayed in the pool. Nothing wrong was paid. The round now refuses any `PAD_*` name the server's engine does not read (section 6). Order after a code change that adds a flag: deploy, then run.
+- **2026-11-17, batch close never retried.** After #67 paid, the close of its Squads batch accounts failed with `BatchNotEmpty Left: 3 / Right: 0`: the three inner closes landed, the batch close went out as its own transaction and its preflight ran on a node that had not seen them. #63 and #66 failed the same way on earlier runs and nothing ever retried them (the engine only finished the current epoch), so their rent (#63 ~11M lamports, #66 and #67 1,112,520 each) is still locked and their `squads_batch:*` metas are still in the DB. Fix (engine, tested 2026-11-17, not deployed): the batch close rides in the same transaction as the last inner closes, and every round end sweeps every lingering `squads_batch:*` meta. Proof is the first round after the deploy: no close error in the log, the three metas gone, keeper SOL up by the rent.
+- **2026-11-17, `--take` did nothing and said nothing.** The 2026-11-16 flag gate greps the command for `PAD_*` names; `--samples` and `--take` carry none, so grep exited 1 and `pipefail` killed round.sh before the ssh, with no output. The owner's `--take` stored no sample. Fix: the grep tolerates no match (`|| true`); `--take` prints `stored samples of N coins at <time>` on success. A round.sh run that prints nothing did nothing.
+- **2026-11-17, a `!`-prefix round died at two minutes and took its error text with it.** The owner ran `bash ops/round.sh snarksm --collect-team-batch` with the chat's `!` prefix, which kills the command after two minutes. The round itself kept running on the server (svc-run.sh starts it as a transient `run-uNNNN.service`): it opened Squads #68 with 16 claims (the other 8 coins were under the 10,000-zat minimum), the keeper approved 1 of 2 at 02:11:11 UTC, and the unit exited 1 at 02:11:38 during RPC reads of the batch wait, 27 s later, with no keeper transaction after the approval. The pipe was already dead, so the error text is lost; only a chain-unavailable RPC error can reach exit 1 (`engine/src/rpcGuard.ts`: 2.5 s timeout, breaker open after 3 failures), so an RPC hiccup is the likely cause. Nothing was mispaid; the resume with the same flags pays, closes #68 and sweeps #63/#66/#67. Rules: run rounds from the Terminal app, or let the chat run them with a 10-minute timeout, never with `!`. To reconstruct an exit 1 after the fact: the unit's journal (`systemctl list-units 'run-u*'`, then `journalctl -u run-uNNNN`), the epoch row in the DB, the batch state on chain, and a simulated close.
+- **2026-11-17, the ssh session outlived the round.** The resume of #68 finished on the server at 19:25:18 UTC (`run-u68257`, exit 0) but the chat's ssh never returned and hit its 10-minute cap; the postflight hung the same way at 4 minutes. The scripts set no keepalive, so a dead path was never noticed. `round.sh`, `payout-preflight.sh` and `payout-postflight.sh` now pass `ServerAliveInterval=15 ServerAliveCountMax=4` (a dead path closes within about a minute). A round.sh that hangs after the round is checked like the `!` case above: the unit's journal, the epoch row, the chain. Never run it again to find out.
+- **2026-11-17, the ledger line counts re-carried money.** Postflight FAIL `ledger total is off ... (-271640 zats)` on epoch-1794881315496: the 11 carried rows were the previous epoch's 11 carried rows again (same wallets, same amounts, equal to their `carry` balances), rolled into rows and carried back with 0 new zats (every wallet with carry gets a row each round; `carryAndClosePayout` nets to 0). harvested − team − creator was 0 zats. When every carried row equals the previous epoch's row for the same wallet and kind, the gap is prior carry, not missing money: say so in the report, with the previous epoch's `carried` sums beside it. The formula is unchanged; subtracting re-carried balances from the ledger line is the owner's call, since it turns this FAIL into a PASS.
 
 ## 8b. Team shielded payout (built 2026-11-08, off until the owner sets it)
 

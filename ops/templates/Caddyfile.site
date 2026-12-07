@@ -37,6 +37,7 @@ __HOSTS__ {
 		}
 	}
 
+__PMAMM__
 	# The static site. Pages are real paths (/coin/<mint>), so any path that is not a file falls back to index.html and the app reads the path.
 	# Old #/ links never reach the server (the browser keeps the part after # to itself); the app upgrades them on load.
 	handle {

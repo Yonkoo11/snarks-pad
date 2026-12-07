@@ -1,0 +1,5 @@
+	# The practice market's devnet helper (engine/scripts/pmamm-gas-relay.ts on 127.0.0.1:8790): /pmamm/gas and /pmamm/rpc. Devnet instance only.
+	handle_path /pmamm/* {
+		reverse_proxy 127.0.0.1:8790
+	}
+

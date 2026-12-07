@@ -8,8 +8,14 @@ export const BASE_CHAIN_ID = 8453
 export const PEER_ESCROW = '0x777777779d229cdf3110e9de47943791c26300ef'
 export const BASE_USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
 
-/** Function selectors of the only calls a Peer cash order or withdraw makes (from the @zkp2p/sdk escrow ABI and ERC-20 approve, 2026-11-12). */
-export const PEER_SELECTOR = { approve: '0x095ea7b3', createDeposit: '0x1abcbe63', withdrawDeposit: '0x33289a46', pruneExpiredIntents: '0x3abb7c06' } as const
+/**
+ * Function selectors of the only calls a Peer cash order or withdraw makes: ERC-20 approve plus EscrowV2 (@zkp2p/contracts-v2
+ * abis/base/EscrowV2.json, the contract at PEER_ESCROW). createDeposit was the V1 selector 0x1abcbe63 until 2026-11-15; the server's copy
+ * (engine/test/peer-selectors.test.ts) derives all four from the SDK, this copy must match it by hand.
+ */
+export const PEER_SELECTOR = { approve: '0x095ea7b3', createDeposit: '0xab3532c8', withdrawDeposit: '0x33289a46', pruneExpiredIntents: '0x3abb7c06' } as const
+/** Peer's IntentGuardian on Base (@zkp2p/contracts-v2 addresses, base.contracts.IntentGuardian), pinned by the server too. */
+export const PEER_INTENT_GUARDIAN = '0x83671606454fa72ba1e2831e18c5090d25629414'
 
 export interface BaseTx { to: string; data: string; value: string; chainId: number }
 
@@ -61,11 +67,15 @@ export function checkBaseTxs(txs: BaseTx[], expect: BaseExpect): BaseTx[] {
     const amount = argWord(a.data, 1)
     if (amount === null || amount === 0n || amount !== expect.amountUsdc) throw new BaseSendError('bad_tx', 'This approve is not for this order\'s amount. Nothing was signed.')
     if (!isCall(c, PEER_ESCROW, PEER_SELECTOR.createDeposit)) throw new BaseSendError('bad_tx', NOT_THE_ORDER)
-    // createDeposit takes one struct (IEscrow.CreateDepositParams), so the data is: word 0 the struct's offset (0x20), then its head:
-    // token, amount, intentAmountRange.min, .max, three offsets, delegate, intentGuardian, retainOnEmpty. The token and the amount
-    // are checked here; the payee is Peer's own registration of the handle, which the order view shows before any buyer pays.
+    // createDeposit takes one struct (CreateDepositParams), so the data is: word 0 the struct's offset (0x20), then its fixed head: 1 token,
+    // 2 amount, 3 intentAmountRange.min, 4 .max, 5-7 offsets of the dynamic fields, 8 delegate, 9 intentGuardian, 10 retainOnEmpty. The head is
+    // checked here without an ABI decoder; the server decodes the whole struct (payment method, gating service, currency). The payee is
+    // Peer's own registration of the handle, which the order view shows before any buyer pays.
     if (argWord(c.data, 0) !== 32n || argWord(c.data, 1) !== BigInt(BASE_USDC)) throw new BaseSendError('bad_tx', 'This deposit is not in USDC. Nothing was signed.')
-    if (argWord(c.data, 2) !== expect.amountUsdc) throw new BaseSendError('bad_tx', 'This deposit is not for this order\'s amount. Nothing was signed.')
+    if (argWord(c.data, 2) !== expect.amountUsdc || argWord(c.data, 4) !== expect.amountUsdc) throw new BaseSendError('bad_tx', 'This deposit is not for this order\'s amount. Nothing was signed.')
+    if (argWord(c.data, 8) !== 0n) throw new BaseSendError('bad_tx', 'This deposit names a delegate who could change it. Nothing was signed.')
+    if (argWord(c.data, 9) !== BigInt(PEER_INTENT_GUARDIAN)) throw new BaseSendError('bad_tx', 'This deposit\'s guardian is not Peer\'s. Nothing was signed.')
+    if (argWord(c.data, 10) !== 0n) throw new BaseSendError('bad_tx', 'This deposit would stay open after it is paid out. Nothing was signed.')
     return txs
   }
   const id = peerDepositNumber(expect.depositId)

@@ -4,6 +4,8 @@
   import { solanaTxUrl, zcashTxUrl } from '../lib/explorer'
   import Addr from './Addr.svelte'
   import BuySim from './BuySim.svelte'
+  import HedgePanel from './HedgePanel.svelte'
+  import PredictPanel from './PredictPanel.svelte'
 
   // The Rewards tab: the pot the pool has accrued for this coin and the holders' part of it (contract v2.6 GET /coins/:mint/pot),
   // when the next payout comes (unannounced, owner decision 2026-10-14), the last round that paid this coin's holders with its public ids, and the running total. `pot` is undefined
@@ -60,6 +62,8 @@
     </dl>
   </section>
   <BuySim {coin} nextAt={treasury?.nextEpochAt ?? null} {now} />
+  <HedgePanel />
+  <PredictPanel />
 </div>
 
 <style>

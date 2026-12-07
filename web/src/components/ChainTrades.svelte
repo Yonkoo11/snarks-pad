@@ -100,7 +100,7 @@
   .r { display: grid; grid-template-columns: 64px 44px minmax(90px, 1.2fr) minmax(80px, 1fr) minmax(130px, 1.4fr) 28px; gap: var(--s-3); align-items: center; padding: 5px var(--s-2); border-bottom: 1px solid var(--line); font-size: var(--t-12); }
   .r.h { border-bottom-color: var(--ink-3); padding-block: 3px; }
   .r.lit { background: var(--pink-soft); box-shadow: inset 2px 0 0 var(--ink); }
-  @media (hover: hover) { .r:not(.h):hover { background: var(--hover); } }
+  @media (hover: hover) { .r:not(.h):hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); } }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .side { font-weight: 700; font-size: var(--t-11); letter-spacing: .06em; } .side.sell { color: var(--ink-3); }
   .sz { position: relative; display: block; min-height: 18px; line-height: 18px; }
@@ -108,11 +108,11 @@
   .bar2 { position: absolute; right: 0; top: 2px; bottom: 2px; border-radius: 2px; opacity: .22; background: var(--good); } .bar2.sell { background: var(--bad); }
   .who { display: flex; gap: var(--s-1); align-items: center; flex-wrap: wrap; min-width: 0; }
   .w { border: 0; background: none; padding: 2px 4px; margin: -2px -4px; border-radius: var(--r-xs); font: inherit; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
-  @media (hover: hover) { .w:hover { background: var(--hover); text-decoration-color: var(--ink-3); } }
+  @media (hover: hover) { .w:hover { background: var(--hover); text-decoration-color: var(--ink-3); transform: translateY(-1px); } }
   .tg { font-size: var(--t-11); font-weight: 700; color: var(--paper); background: var(--ink); border-radius: var(--r-full); padding: 0 6px; } .tg.big { background: var(--ink-3); }
   .tx { color: var(--ink-2); text-decoration: none; padding: 4px; }
   .more { min-height: 44px; width: max-content; font-size: var(--t-14); }
-  .foot { font-size: var(--t-11); margin: 0; }
+  .foot { font-size: var(--t-12); margin: 0; }
   .lnk { border: 0; background: none; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; }
   @media (max-width: 640px) { .r { grid-template-columns: 52px 38px minmax(0, 1fr) minmax(0, 1.3fr) 24px; gap: var(--s-2); } .hide-sm { display: none; } .sum { margin-left: 0; width: 100%; } }
 </style>

@@ -202,6 +202,10 @@ const CLAIM_WINDOW_FLOOR_META = "claim_window_floor_at";
 // moves the window like one that claimed: the sample that showed nobody is the reason there was no eligible holder, and
 // leaving it in every later window would keep the coin unclaimed for as long as the sample lives.
 const CLAIM_SKIPPED_IN_DRAFT_META = "claim_skipped_in_draft";
+// Owner rule 2026-11-16 (PAD_NO_HOLDER_FEES=team, ops/round.sh --collect-team): a coin with no eligible holder is claimed and the
+// whole claim is the team's. Decided in admitCoin before any claim or proposal is on chain and kept here per epoch and coin, so a
+// resume under the default flag finishes that claim the same way; a later flag flip changes nothing already started.
+const teamCollectKey = (epochId: string, mint: string): string => `claim_team_collect:${epochId}:${mint}`;
 
 export function claimWindowStart(epochAt: string): string {
   const previous = db.previousEpochAt(epochAt) ?? new Date(0).toISOString();
@@ -248,6 +252,14 @@ async function admitCoin(epochId: string, listed: db.CoinRow, samples: db.Holder
     await (deps.recordExclusions ?? (async () => {}))(listed);
     const eligibleNow = rewardWeights(holdersNow, recordedExcludedOwners());
     if (eligibleNow.length === 0) {
+      if (config.epoch.noHolderFees === "team") {
+        // The empty frozen list marks the claim as started (the check above skips this block on resume); the team-collect mark
+        // tells payCoin where the money goes. Both are written before the claim, like the frozen weights of a coin with holders.
+        console.error(`coin ${listed.mint}: no eligible holder holds it now; PAD_NO_HOLDER_FEES=team, so its fees are claimed for the team`);
+        db.setMeta(teamCollectKey(epochId, listed.mint), "1");
+        db.setMeta(frozenWeightsKey(epochId, listed.mint), "[]");
+        return true;
+      }
       console.error(`coin ${listed.mint} not claimed this epoch: no eligible holder holds it now; its fees stay in the pool for the round that has one`);
       db.setMeta(CLAIM_SKIPPED_IN_DRAFT_META, epochId);
       return false;
@@ -284,13 +296,23 @@ async function payCoin(epochId: string, listed: db.CoinRow, samples: db.HolderSa
   if (claimed === 0n && db.getOrphanedCoinProceeds(listed.mint) === 0n) {
     db.recordEpochCoinHarvest(epochId, listed.mint, 0n, []); // done for this epoch, nothing to attribute
     db.deleteMeta(frozenWeightsKey(epochId, listed.mint));
+    db.deleteMeta(teamCollectKey(epochId, listed.mint));
     return;
   }
-  const holders = await weightsForClaim(epochId, listed.mint, samples, deps);
   // Fold in any proceeds orphaned by a past epoch where this coin had zero
   // eligible holders (finding 10): real zats that were claimed but had no one
   // to pay, now that eligible holders exist again.
   const toDistribute = claimed + db.getOrphanedCoinProceeds(listed.mint);
+  // Owner rule 2026-11-16 (admitCoin): nobody was eligible when this claim started and the flag said team, so the whole claim,
+  // bucket included, is the team's. Recorded as a harvest under the mint with no holder share, so the public record shows where it went.
+  if (db.getMeta(teamCollectKey(epochId, listed.mint)) !== null) {
+    db.recordEpochCoinHarvest(epochId, listed.mint, toDistribute, [], 0n, toDistribute);
+    db.deleteMeta(frozenWeightsKey(epochId, listed.mint));
+    db.deleteMeta(teamCollectKey(epochId, listed.mint));
+    console.error(`coin ${listed.mint}: ${toDistribute} zats claimed with no eligible holder go to the team (PAD_NO_HOLDER_FEES=team)`);
+    return;
+  }
+  const holders = await weightsForClaim(epochId, listed.mint, samples, deps);
   // Owner policy 2026-10-02: the team keeps its share of the claim, holders split the rest (src/epoch/split.ts).
   const { holders: holdersZats, team } = splitClaim(toDistribute, teamShareOfClaimBps(coinTier(listed), config.epoch.team.shareBps, creatorPct));
   const weights = new Map(holders.map((h) => [h.wallet, h.balance]));

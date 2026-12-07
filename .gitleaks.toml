@@ -1,0 +1,8 @@
+title = "snarks-pad"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known fake token used by a redaction test; it exists to check that a token-shaped string is masked"
+regexes = ['''12345:AAH-test_TOKEN0123456789abcdefghijk''']

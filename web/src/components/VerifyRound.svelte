@@ -69,7 +69,7 @@
      Plain text flow inside, so the line wraps like a sentence on a phone instead of breaking into columns. */
   .stamped {
     display: inline-block; margin: 0; max-width: 100%;
-    padding: var(--s-2) var(--s-3); border: 2px solid var(--ink); border-radius: var(--r-sm);
+    padding: var(--s-2) var(--s-3); border: 2px solid var(--ink); border-radius: var(--r-sm); background: var(--paper-2);
     color: var(--ink); font-size: var(--t-14); transform: rotate(-1.2deg);
     animation: thunk 240ms var(--ease) backwards;
   }

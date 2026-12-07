@@ -205,6 +205,26 @@
     noirSol = null
     if (a) readSolBalance(a).then((b) => { if (wallet.address === a) noirSol = b })
   })
+  let sponsorBusy = $state(false)
+  let sponsorErr = $state<string | null>(null)
+  const SPONSOR_REFUSALS: Record<string, string> = {
+    sponsor_off: 'The pad is not covering fees right now.',
+    sponsor_claim_too_small: 'Your fees are too small to be worth a top-up yet.',
+    sponsor_wallet_limit: 'The pad already covered this address today. Try tomorrow, or send a little SOL.',
+    sponsor_wallet_lifetime: 'The pad has already covered this address twice, which is its limit. Send a little SOL instead.',
+    sponsor_budget: 'The pad has used its fee budget for today. Try tomorrow, or send a little SOL.',
+  }
+  async function coverFee() {
+    if (!wallet.address) return
+    const a = wallet.address
+    sponsorBusy = true; sponsorErr = null
+    try {
+      await api.sponsorClaimFee(mint, a)
+      noirSol = await readSolBalance(a)
+    } catch (e) {
+      sponsorErr = e instanceof ApiError ? (SPONSOR_REFUSALS[e.code] ?? `The pad could not cover it (${e.code}). Send a little SOL instead.`) : friendly(e)
+    } finally { sponsorBusy = false }
+  }
   async function unlockNoir() {
     if (!payTo) return
     if (await wallet.connectNoirCreator(noirPass, payTo)) noirPass = ''
@@ -326,7 +346,9 @@
   async function watchXmoney(s: SavedXmoney) {
     if (s.depositId) {
       for (let i = 0; i < 2880 && xSaved?.depositId === s.depositId; i++) {
-        try { const o = await api.xmoneyOrder(s.depositId); xExplain = o.explain }
+        // Peer's indexer answered "not found" for the first minute of the real 1.32 USDC order (2026-11-15) and then knew it: the line clears
+        // on the next good answer instead of sticking until a reload.
+        try { const o = await api.xmoneyOrder(s.depositId); xExplain = o.explain; xOrderGone = false }
         catch (e) { if (e instanceof ApiError && e.code === 'order_not_found') xOrderGone = true }
         await new Promise((r) => setTimeout(r, 30_000))
       }
@@ -405,6 +427,23 @@
     finally { xBusy = false }
   }
   function forgetXmoney() { if (wallet.address) clearXmoney(wallet.address); xSaved = null; xStatus = null; xGas = null; xExplain = null; xOrderGone = false }
+  // a second claim to the same handle once the first order is listed: forget the saved record, keep the handle, fetch a quote
+  async function claimMoreXmoney() {
+    if (!xSaved) return
+    const h = xSaved.handle
+    forgetXmoney()
+    xHandle = h; xHandle2 = h
+    await quoteXmoney()
+  }
+  // The handle is sent to Peer only when the order is listed, so it can change until the first Base transaction is signed (nonce 0 on
+  // 2026-11-15: the owner wanted a different payee after the USDC had landed). Once a listing hash exists the buyer sees the saved handle.
+  let xEditHandle = $state(false)
+  function changeXmoneyHandle() {
+    if (!xSaved || xSaved.txHash || !xHandleOk) return
+    const s = { ...xSaved, handle: normalizeHandle(xHandle) }
+    saveXmoney(s); xSaved = s; xHandle = s.handle; xHandle2 = s.handle; xEditHandle = false
+  }
+  function cancelXmoneyHandle() { if (xSaved) { xHandle = xSaved.handle; xHandle2 = xSaved.handle } xEditHandle = false }
   /** One line on the ETH gas leg, shown under the USDC state while the swap runs and when the USDC is ready. */
   const xGasLine = $derived.by(() => {
     if (!xSaved?.ethDeposit) return null
@@ -504,7 +543,7 @@
       <!-- the one-line answer to "can this rug?": counted off the fixed record, opened in full on the Token info tab -->
       {#if fixedWarns !== null}
         <button class="fixedline" type="button" onclick={goFixed}>
-          <span class="fmark mono" class:warn={fixedWarns > 0} aria-hidden="true">{fixedWarns > 0 ? '!' : '✓'}</span>
+          <span class="fmark mono" class:warn={fixedWarns > 0} aria-hidden="true">{#if fixedWarns > 0}!{:else}<svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5l3 3 6-7" /></svg>{/if}</span>
           {#if fixedWarns === 0}<span class="ftext">The fee, the graduation bar, minting, freezing and the liquidity are fixed on chain. Nobody can change them, the pad included.</span>
           {:else}<span class="ftext">{fixedWarns} of this coin's fixed facts {fixedWarns === 1 ? 'needs' : 'need'} a look before you buy.</span>{/if}
           <span class="fgo">Check each on chain &rarr;</span>
@@ -551,23 +590,50 @@
         <div class="creator panel">
           <h2 class="h3">Your creator fees</h2>
           {#if wallet.kind === 'noir' && noirSol !== null && noirSol < NOIR_MIN_SOL}
-            <p class="error" role="alert">This creator address holds {(Number(noirSol) / 1e9).toFixed(4)} SOL. A claim needs about 0.005 SOL for the network fee and the account that receives the ZEC. Send a little SOL to <span class="mono">{wallet.address}</span> first, then claim.</p>
+            <p class="error" role="alert">This creator address holds {(Number(noirSol) / 1e9).toFixed(4)} SOL. A claim needs about 0.005 SOL for the network fee and the account that receives the ZEC. The pad can cover that for you, or you can send a little SOL to <span class="mono">{wallet.address}</span>.</p>
+            <button class="btn" type="button" disabled={sponsorBusy} onclick={coverFee}>{sponsorBusy ? 'Covering the fee…' : 'Cover the network fee'}</button>
+            {#if sponsorErr}<p class="error" role="alert">{sponsorErr}</p>{/if}
           {/if}
-          {#if creatorFees}
-            <p class="muted">{zec(curveOwed)} ZEC are waiting on the curve{#if creatorFees.graduated}, and {zec(poolOwed)} ZEC in the graduated pool{/if}. Only your wallet can claim them: you sign. The first claim option below never passes through the pad.</p>
+          {#if !creatorFees}
+            <p class="muted">Reading your fees from the chain…</p>
+          {:else}
+            {@const owed = curveOwed + poolOwed}
+            <!-- a claim already in flight comes first: USDC waiting on Base or an order waiting for a buyer is the thing the creator came back for -->
+            {#if xReady && xSaved}{@render xmoneyBlock()}{/if}
+            {#if owed <= 0n}
+              <p class="muted small-note">{xSaved ? 'No new fees yet' : 'Nothing to claim yet'}; fees appear here as your coin trades.</p>
+            {:else}
+            <p class="amount"><span class="mono">{zec(owed)} ZEC</span>{#if usdOfZats(owed, zecUsd.rate)}<span class="usd mono">{usdOfZats(owed, zecUsd.rate)}</span>{/if}</p>
+            <p class="muted small-note">{zec(curveOwed)} ZEC on the curve{#if creatorFees.graduated}, {zec(poolOwed)} ZEC in the graduated pool{/if}. Only your wallet can claim it: you sign. The first option never passes through the pad.</p>
             <div class="direct">
               <p class="muted small-note"><strong>Claim straight to your Zcash address (best).</strong> One signature; the ZEC arrives at your Zcash address without touching your Solana wallet. Your claim is still visible on Solana.</p>
               <input class="input mono" placeholder={directTransparent ? 'Your transparent Zcash address (t1…)' : 'Your shielded Zcash address (u1…)'} bind:value={directDest} autocomplete="off" spellcheck="false" aria-label={directTransparent ? 'Transparent Zcash address' : 'Shielded Zcash address'} />
               {#if directDest !== '' && !directValid}<p class="error">{directTransparent ? 'Paste the whole transparent address, starting with t1 or t3.' : 'Paste the whole shielded address, starting with u1.'}</p>{/if}
               {#if directTransparent}<p class="error">Transparent is public: anyone can see this address, its balance and every payment into it, and link it to this claim. It does not keep you private.</p>{/if}
-              <button class="btn primary block" disabled={directBusy || claiming || !directValid || (curveOwed <= 0n && poolOwed <= 0n)} onclick={claimDirect}>{directBusy ? 'Working…' : directTransparent ? 'Claim to this public address' : 'Claim straight to this address'}</button>
+              <button class="btn primary block" disabled={directBusy || claiming || !directValid} onclick={claimDirect}>{directBusy ? 'Working…' : directTransparent ? 'Claim to this public address' : 'Claim straight to this address'}</button>
               <button class="btn ghost small" type="button" onclick={() => { directTransparent = !directTransparent; directDest = '' }}>{directTransparent ? 'Use a shielded address instead (recommended)' : 'I need a transparent address instead'}</button>
               {#if directSent}<p class="ok">{directStatus ? SELL_STATE_TEXT[directStatus.state] : 'Claim sent. Waiting for the swap service.'}</p>{/if}
             </div>
-            {#if xReady}
-              <div class="direct xmoney">
-                <p class="muted small-note"><strong>Or claim to X Money (dollars).</strong> One signature swaps the fee to USDC on your own Base address, then you list it on Peer and a buyer pays dollars into your X Money. The pad never holds the ZEC, the USDC or your key.</p>
+            {#if xReady && !xSaved}{@render xmoneyBlock()}{/if}
+            <details class="cardfold more">
+              <summary>More ways to claim</summary>
+              <button class="btn block" disabled={claiming} onclick={claimCreatorFees}>{claiming ? 'Confirm in your wallet…' : 'Claim creator fees to my Solana wallet'}</button>
+              <button class="btn block" disabled={claiming} onclick={claimShielded}>{claiming ? 'Confirm in your wallet…' : 'Queue it for the next group payout'}</button>
+              <p class="muted small-note">The group payout hands your fee to the pad, which holds it until the next shielded round pays it to the Zcash address you saved on the <a href="/shielded">Shielded page</a>. Small amounts wait and add up (round minimum 0.01 ZEC).</p>
+              {#if needOptin}<p><a class="btn" href="/shielded">Add my Zcash address</a></p>{/if}
+              {#if claimErr}<p class="error" role="alert">{claimErr}</p>{/if}
+            </details>
+            {/if}
+            {#if pendingSigs.length}<p class="error">Your claim went through but is not counted yet. <button class="btn ghost" type="button" disabled={claiming} onclick={finishPending}>Finish claim</button></p>{/if}
+            {#if claimErr && owed <= 0n}<p class="error" role="alert">{claimErr}</p>{/if}
+            {#each credited as z (z)}<p class="ok">{zec(BigInt(z))} ZEC queued for your next shielded payout.</p>{/each}
+            {#each claimed as sig (sig)}<p class="ok">Claim sent. Signature <span class="mono">{short(sig, 6, 6)}</span></p>{/each}
+          {/if}
+
+          {#snippet xmoneyBlock()}
+              <div class="direct xmoney" class:inflight={!!xSaved}>
                 {#if !xSaved}
+                  <p class="muted small-note"><strong>Or claim to X Money (dollars).</strong> One signature now claims the fee and swaps it to USDC on your own Base address. Two more signatures on Base then list it on Peer (the network fee is a few cents of ETH, taken from the swap), and a buyer pays dollars into your X Money. The pad never holds the ZEC, the USDC or your key.</p>
                   <p class="muted small-note">{US_ONLY_TEXT}</p>
                   <input class="input" placeholder="Your X handle, e.g. @name" bind:value={xHandle} autocomplete="off" spellcheck="false" aria-label="X handle" disabled={xBusy || !!xQuote} />
                   <input class="input" placeholder="Type it again" bind:value={xHandle2} autocomplete="off" spellcheck="false" aria-label="X handle, again" disabled={xBusy || !!xQuote} />
@@ -575,18 +641,30 @@
                   {#if xHandle2 !== '' && looksLikeXHandle(xHandle) && !handlesMatch(xHandle, xHandle2)}<p class="error">The two handles differ. A mistyped handle sends the dollars to someone else.</p>{/if}
                   <p class="muted small-note">Public: this claim on Solana, the swap deposits, your Base address <span class="mono">{short(wallet.baseAddress ?? '', 6, 4)}</span> and its Peer order, and the handle shown to the buyer. Hidden: nothing on this route.</p>
                   {#if xQuote}
+                    <p class="echo">The dollars go to <strong class="mono">@{xQuote.handle}</strong></p>
                     <p class="ok">{claimLine(xQuote)}</p>
-                    <button class="btn primary block" disabled={xBusy || claiming || directBusy} onclick={claimXmoney}>{xBusy ? 'Confirm in Noir…' : 'Sign the claim'}</button>
+                    <button class="btn primary block" disabled={xBusy || claiming || directBusy} onclick={claimXmoney}>{xBusy ? 'Confirm in Noir…' : `Sign the claim, paying @${xQuote.handle}`}</button>
                     <button class="btn ghost small" type="button" disabled={xBusy} onclick={() => (xQuote = null)}>Change the handle</button>
                   {:else}
-                    <button class="btn primary block" disabled={xBusy || claiming || directBusy || !xHandleOk || (curveOwed <= 0n && poolOwed <= 0n)} onclick={quoteXmoney}>{xBusy ? 'Getting a quote…' : 'Claim to X Money'}</button>
+                    <button class="btn primary block" disabled={xBusy || claiming || directBusy || !xHandleOk} onclick={quoteXmoney}>{xBusy ? 'Getting a quote…' : 'Claim to X Money'}</button>
                   {/if}
                 {:else if !xSaved.depositId}
+                  <p class="echo">{xStatus?.state === 'done' ? 'USDC waiting on Base' : 'X Money claim in progress'}</p>
                   <p class="ok">{xStatus ? XMONEY_STATE_TEXT[xStatus.state] : 'Claim sent. Waiting for the swap service.'} Paying @{xSaved.handle}.</p>
                   {#if xGasLine}<p class="muted small-note">{xGasLine}</p>{/if}
                   {#if xStatus?.state === 'done' && xStatus.deliveredOut}
                     <p class="muted small-note">{usdc(xStatus.deliveredOut)} USDC is on your Base address <span class="mono">{xSaved.baseAddress}</span>. Listing it on Peer takes two Base transactions signed by the same key; the network fee is a few cents of ETH from the gas leg.</p>
-                    <button class="btn primary block" disabled={xBusy} onclick={placeXmoneyOrder}>{xBusy ? 'Working…' : xSaved.txHash ? 'Finish listing the order' : 'List the cash order on Peer'}</button>
+                    {#if xEditHandle && !xSaved.txHash}
+                      <input class="input" placeholder="New X handle, e.g. @name" bind:value={xHandle} autocomplete="off" spellcheck="false" aria-label="New X handle" disabled={xBusy} />
+                      <input class="input" placeholder="Type it again" bind:value={xHandle2} autocomplete="off" spellcheck="false" aria-label="New X handle, again" disabled={xBusy} />
+                      {#if xHandle !== '' && !looksLikeXHandle(xHandle)}<p class="error">An X handle is 1 to 15 letters, digits or underscores.</p>{/if}
+                      {#if xHandle2 !== '' && looksLikeXHandle(xHandle) && !handlesMatch(xHandle, xHandle2)}<p class="error">The two handles differ. A mistyped handle sends the dollars to someone else.</p>{/if}
+                      <button class="btn primary block" disabled={xBusy || !xHandleOk} onclick={changeXmoneyHandle}>Pay @{normalizeHandle(xHandle) || '…'} instead</button>
+                      <button class="btn ghost small" type="button" disabled={xBusy} onclick={cancelXmoneyHandle}>Keep @{xSaved.handle}</button>
+                    {:else}
+                      <button class="btn primary block" disabled={xBusy} onclick={placeXmoneyOrder}>{xBusy ? 'Working…' : xSaved.txHash ? 'Finish listing the order' : 'List the cash order on Peer'}</button>
+                      {#if !xSaved.txHash}<button class="btn ghost small" type="button" disabled={xBusy} onclick={() => (xEditHandle = true)}>Change the handle</button>{/if}
+                    {/if}
                   {/if}
                   {#if xStatus && (xStatus.state === 'refunded' || xStatus.state === 'failed')}
                     <button class="btn ghost small" type="button" onclick={forgetXmoney}>Dismiss</button>
@@ -600,21 +678,17 @@
                   <button class="btn ghost small" type="button" disabled={xBusy} onclick={withdrawXmoneyOrder}>{xBusy ? 'Working…' : 'Take the USDC back'}</button>
                   <button class="btn ghost small" type="button" disabled={xBusy} onclick={forgetXmoney}>Done, forget this order</button>
                 {/if}
+                {#if xSaved && (curveOwed > 0n || poolOwed > 0n)}
+                  {#if xSaved.depositId || (xStatus && (xStatus.state === 'refunded' || xStatus.state === 'failed'))}
+                    <!-- the order is listed (or this run ended), so the saved record can go: a second claim to the same handle -->
+                    <button class="btn block" type="button" disabled={xBusy || claiming || directBusy} onclick={claimMoreXmoney}>Claim the new fees to X Money too, paying @{xSaved.handle}</button>
+                  {:else}
+                    <p class="muted small-note">New fees are waiting too. List this USDC on Peer first; then a new X Money claim can start.</p>
+                  {/if}
+                {/if}
                 {#if xErr}<p class="error" role="alert">{xErr}</p>{/if}
               </div>
-            {/if}
-                        <button class="btn block" disabled={claiming || (curveOwed <= 0n && poolOwed <= 0n)} onclick={claimCreatorFees}>{claiming ? 'Confirm in your wallet…' : 'Claim creator fees'}</button>
-            <button class="btn block" disabled={claiming || (curveOwed <= 0n && poolOwed <= 0n)} onclick={claimShielded}>{claiming ? 'Confirm in your wallet…' : 'Or: queue it for the next group payout'}</button>
-            <p class="muted small-note">This hands your fee to the pad, which holds it until a group payout: the next shielded round pays it to the Zcash address you saved on the <a href="/shielded">Shielded page</a>. Small amounts wait and add up (round minimum 0.01 ZEC).</p>
-            {#if needOptin}<p><a class="btn" href="/shielded">Add my Zcash address</a></p>{/if}
-            {#if pendingSigs.length}<p class="error">Your claim went through but is not counted yet. <button class="btn ghost" type="button" disabled={claiming} onclick={finishPending}>Finish claim</button></p>{/if}
-            {#each credited as z (z)}<p class="ok">{zec(BigInt(z))} ZEC queued for your next shielded payout.</p>{/each}
-            {#if !claiming && curveOwed <= 0n && poolOwed <= 0n}<p class="muted small-note">Nothing to claim yet; fees appear here as your coin trades.</p>{/if}
-            {#each claimed as sig (sig)}<p class="ok">Claim sent. Signature <span class="mono">{short(sig, 6, 6)}</span></p>{/each}
-          {:else}
-            <p class="muted">Reading your fees from the chain…</p>
-          {/if}
-          {#if claimErr}<p class="error">{claimErr}</p>{/if}
+          {/snippet}
         </div>
       {/if}
 
@@ -671,7 +745,8 @@
   .facts div { display: grid; gap: 2px; }
   .facts dt { color: var(--ink-2); font-size: var(--t-12, 12px); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
   .facts dd { margin: 0; color: var(--ink); }
-  .desc { font-size: var(--t-16); }
+  /* two lines at every width: the header stays short enough for the chart to start inside the 720 frame; the full text sits under the box in the tabs' pages */
+  .desc { font-size: var(--t-16); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .stats { display: flex; flex-wrap: wrap; gap: var(--s-4) var(--s-6); margin: 0; }
   .stats dd { margin: var(--s-1) 0 0; font-size: var(--t-20); font-weight: 500; white-space: nowrap; }
   .stats dd.usd { margin-top: 0; font-size: var(--t-14); font-weight: 400; color: var(--ink-2); }
@@ -713,7 +788,7 @@
   .tabs-sec { display: grid; gap: var(--s-4); }
   .tabrow { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; justify-content: space-between; }
   .pull { min-height: 44px; padding: 0 var(--s-3); border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--t-14); font-weight: 700; cursor: pointer; border-radius: var(--r-md); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
-  @media (hover: hover) { .pull:hover { color: var(--ink); background: var(--hover); } }
+  @media (hover: hover) { .pull:hover { color: var(--ink); background: var(--hover); transform: translateY(-1px); } }
   .ctabs { width: max-content; max-width: 100%; }
   .ctabs > button { display: inline-flex; align-items: center; gap: var(--s-2); white-space: nowrap; }
   .cnt { font-size: var(--t-12); font-weight: 500; color: var(--ink-2); }
@@ -724,6 +799,16 @@
 
   .creator { display: grid; gap: var(--s-3); padding: var(--s-5); }
   .creator p { font-size: var(--t-14); }
+  /* the amount first, in the unit the creator can judge beside the one the chain uses */
+  .creator .amount { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2) var(--s-3); font-size: var(--t-h2); font-weight: 700; line-height: 1.2; }
+  .creator .amount .usd { font-size: var(--t-16); font-weight: 400; color: var(--ink-2); }
+  /* one route per block: the recommended one is plain, the X Money route sits on a lighter sheet, the rest fold away */
+  .creator .direct { display: grid; gap: var(--s-2); }
+  .creator .xmoney { padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper-2); }
+  .creator .xmoney.inflight { border-color: var(--ink-2); }
+  .creator .echo { font-size: var(--t-16); font-weight: 700; margin: 0; }
+  .creator .more { padding-top: var(--s-2); border-top: 1px solid var(--line); }
+  .creator .more > :not(summary) { margin-left: 0; }
   .ref { display: grid; gap: var(--s-3); padding: var(--s-5); }
   .ref p { font-size: var(--t-14); }
   .small-note { margin-top: calc(-1 * var(--s-1)); }
@@ -752,7 +837,7 @@
     .pad { padding-top: var(--s-4); }
     .grid { gap: var(--s-4); }
     .head { gap: var(--s-3); }
-    .desc { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--t-14); }
+    .desc { font-size: var(--t-14); }
     /* four tabs across a phone: shorter padding and the short fourth label, so all four sit on one row at 390 */
     .ctabs { width: 100%; }
     .pull { display: none; }

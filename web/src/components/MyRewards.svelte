@@ -224,7 +224,7 @@
   /* the tear: a perforated stub of a button */
   .tear { border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--t-12); font-weight: 700; cursor: pointer;
     padding: 2px var(--s-2); border-left: 2px dashed var(--line); margin-left: var(--s-2); }
-  @media (hover: hover) { .tear:hover { color: var(--ink); background: var(--hover); } }
+  @media (hover: hover) { .tear:hover { color: var(--ink); background: var(--hover); transform: translateY(-1px); } }
   .small { font-size: var(--t-14); }
   .sealed { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
   .sealed .bar { display: inline-block; width: 92px; height: 1em; border-radius: var(--r-xs); }

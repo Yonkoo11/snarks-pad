@@ -136,9 +136,13 @@ export function ago(iso: string, now = Date.now()): string {
   return `${Math.floor(s / 86400)}d ago`
 }
 
+/** A scheduled payout time more than this far in the past is stale: nothing is running it, so the page must not say it is due. */
+export const STALE_ROUND_MS = 3_600_000
+
 /** Full phrase for the next payout, e.g. "Next payout in 1h 02m 03s". */
 export function nextPayout(iso: string | null, now = Date.now()): string {
   if (!iso) return 'No payout scheduled yet'
+  if (now - Date.parse(iso) > STALE_ROUND_MS) return 'Next payout not announced'
   if (Date.parse(iso) - now <= 0) return 'Payout running now'
   return `Next payout in ${countdown(iso, now)}`
 }

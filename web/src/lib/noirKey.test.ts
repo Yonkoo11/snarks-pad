@@ -96,7 +96,7 @@ test('a stale Noir connection is reconnected once, then signing is retried', asy
   const { deriveNoirKey } = await import('./noirKey')
   const calls: string[] = []
   let stale = true
-  ;(globalThis as { window?: unknown }).window = { noirwallet: { isNoirWallet: true, version: 't', zcash: { request: async ({ method }: { method: string }) => {
+  ;(globalThis as { window?: unknown }).window = { noirwallet: { isNoirWallet: true, version: 't', zcash: { on: () => {}, request: async ({ method }: { method: string }) => {
     calls.push(method)
     if (method === 'zcash_signMessage') {
       if (stale) throw new Error('Wallet account no longer matches this site connection. Call zcash_requestAccounts to reconnect.')
@@ -111,4 +111,11 @@ test('a stale Noir connection is reconnected once, then signing is retried', asy
     expect(calls.filter((c) => c !== 'zcash_signMessage').length).toBe(1)
     expect(calls.filter((c) => c === 'zcash_signMessage').length).toBe(3)
   } finally { delete (globalThis as { window?: unknown }).window }
+})
+
+test('the standalone signature-check page signs exactly the key text', async () => {
+  const html = await Bun.file(new URL('../../public/noir-check.html', import.meta.url)).text()
+  const m = html.match(/const TEXT='(.*?)';\n/)!
+  const text = m[1].replace(/\\n/g, '\n').replace(/\\u2019/g, '’')
+  expect(text).toBe(NOIR_KEY_TEXT)
 })

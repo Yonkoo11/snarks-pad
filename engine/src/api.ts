@@ -16,13 +16,17 @@ import { MAX_PRICE_POINTS, pricePoints } from "./dbc/priceHistory";
 import {
   ApiFail, readJsonObject, isPubkey, pubkeyField, stringField, amountField, intField, oneOf, signatureField, imageUrlField, socialsField,
 } from "./api/validate";
-import { issueNonce, registerOptin, deregisterOptin, readOptinStatus, NonceLimitError } from "./optin/registry";
+import { issueNonce, registerOptin, deregisterOptin, readOptinStatus, registerRingsOptin, deregisterRingsOptin, NonceLimitError } from "./optin/registry";
+import { ringsLaneEnabled } from "./rings/lane";
+import { isRingsRegistered } from "./rings/registry";
+import { getConnection } from "./solana";
 import { getTreasuryView } from "./ledger";
 import { CustomShareError, buildCustomConfigTx, registerCustomConfig } from "./dbc/customConfig";
 import { ConfigRefusedError, PadNotConfiguredError, TierNotAvailableError, buildConfigParams, requireDbcConfig, tiersAvailable, newLaunchCreatorPercentage, recordPinnedConfig } from "./dbc/config";
 import { DEFAULT_TIER_BPS, TIER_MENU_BPS, reviewedTier } from "./dbc/reviewed";
 import { roundTripCostBps, tierShares, tierWindow } from "./dbc/tiers";
 import { CreditError, registerCreatorCredit } from "./dbc/creatorCredit";
+import { sponsorCreator } from "./dbc/sponsor";
 import { CreatorClaimError, buildClaimToShieldedTx, buildCreatorClaimTx, readCreatorFees, type CreatorClaimKind } from "./dbc/creatorClaim";
 import { CreatorWalletError, requireCreatorWallet } from "./dbc/creatorWallet";
 import { launchpadSignerAddress } from "./dbc/launchSigner";
@@ -77,6 +81,7 @@ const TRADE_ROUTE = /^\/api\/coins\/([^/]+)\/trade-tx$/;
 const TRADE_CONFIRM_ROUTE = /^\/api\/coins\/([^/]+)\/trade-confirm$/;
 const CREATOR_FEES_ROUTE = /^\/api\/coins\/([^/]+)\/creator-fees$/;
 const CREATOR_CLAIM_SHIELDED_ROUTE = /^\/api\/coins\/([^/]+)\/creator-claim-shielded-tx$/;
+const CREATOR_SPONSOR_ROUTE = /^\/api\/coins\/([^/]+)\/creator-sponsor$/;
 const CREATOR_CLAIM_ROUTE = /^\/api\/coins\/([^/]+)\/creator-claim-tx$/;
 
 /** A creator-claim refusal as an API answer: only the wallet that is the pool's creator on chain gets a transaction. */
@@ -342,6 +347,16 @@ async function handleCoins(req: Request, url: URL, ctx: RequestContext): Promise
     const f = await readCreatorFees(launchedMint(feesMatch[1]!)).catch(creatorClaimFail);
     return json({ creator: f.creator, creatorShareBps: f.creatorShareBps, curveZats: f.curveZats.toString(), poolZats: f.poolZats.toString(), graduated: f.graduated });
   }
+  const sponsorMatch = CREATOR_SPONSOR_ROUTE.exec(url.pathname);
+  if (req.method === "POST" && sponsorMatch) {
+    const refused = chainReadRefusal(ctx);
+    if (refused) return refused;
+    const mint = launchedMint(sponsorMatch[1]!);
+    const body = await readJsonObject(req);
+    const wallet = pubkeyField(body, "wallet");
+    const r = await sponsorCreator(mint, wallet).catch(creatorClaimFail);
+    return json({ signature: r.signature, lamports: r.lamports });
+  }
   const claimMatch = CREATOR_CLAIM_ROUTE.exec(url.pathname);
   if (req.method === "POST" && claimMatch) {
     const refused = chainReadRefusal(ctx);
@@ -489,6 +504,22 @@ async function handleOptin(req: Request, url: URL, ctx: RequestContext): Promise
     const signature = signatureField(body, "signature", "invalid_signature");
     const result = registerOptin(wallet, body.zcashAddress, nonce, signature);
     return result.ok ? json({ ok: true, registeredAt: result.registeredAt }) : fail(400, result.error);
+  }
+  // Rings delivery (Helius Privacy Rings). The routes do not exist unless RINGS_LANE=1: a holder cannot opt in to a lane the keeper does not run.
+  if (url.pathname === "/api/optin/rings") {
+    if (!ringsLaneEnabled() || (req.method !== "POST" && req.method !== "DELETE")) return fail(404, "not_found");
+    const body = await readJsonObject(req);
+    const wallet = pubkeyField(body, "wallet");
+    const nonce = stringField(body, "nonce", { min: 1, max: 64 });
+    const signature = signatureField(body, "signature", "invalid_signature");
+    if (req.method === "DELETE") {
+      const out = deregisterRingsOptin(wallet, nonce, signature);
+      return out.ok ? json({ ok: true }) : fail(400, out.error);
+    }
+    const ringsKey = stringField(body, "ringsKey", { min: 32, max: 44 });
+    const out = await registerRingsOptin(wallet, ringsKey, nonce, signature, (k) => isRingsRegistered(getConnection(), k));
+    if (out.ok) return json({ ok: true, registeredAt: out.registeredAt });
+    return fail(out.error === "lookup_failed" ? 503 : 400, out.error);
   }
   if (req.method === "DELETE" && url.pathname === "/api/optin") {
     const body = await readJsonObject(req);

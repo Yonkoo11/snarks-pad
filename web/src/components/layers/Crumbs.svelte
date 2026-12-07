@@ -34,6 +34,6 @@
   ol { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--s-2); margin: 0; padding: 0; list-style: none; font-family: var(--f-mono, ui-monospace, monospace); font-size: var(--t-12); color: var(--ink-3); }
   li + li::before { content: '/'; margin-right: var(--s-2); color: var(--ink-3); }
   a, button { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; min-height: 24px; }
-  @media (hover: hover) { a:hover, button:hover { color: var(--ink); text-decoration-color: var(--ink-3); } }
+  @media (hover: hover) { a:hover, button:hover { color: var(--ink); text-decoration-color: var(--ink-3); transform: translateY(-1px); } }
   .here { color: var(--ink); font-weight: 700; }
 </style>

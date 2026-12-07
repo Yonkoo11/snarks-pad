@@ -20,7 +20,7 @@
       <ul class="rows">
         {#each checks.checks as c (c.id)}
           <li class:no={c.status === 'fail'}>
-            <span class="mark mono" aria-hidden="true">{c.status === 'pass' ? '✓' : '!'}</span>
+            <span class="mark mono" aria-hidden="true">{#if c.status === 'pass'}<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5l3 3 6-7" /></svg>{:else}!{/if}</span>
             <p class="body"><strong>{c.label}.</strong> <span class="sr">{c.status === 'pass' ? 'Pass.' : 'Fail.'}</span> {c.detail[0].toUpperCase() + c.detail.slice(1)}.</p>
           </li>
         {/each}

@@ -367,7 +367,7 @@
     background: var(--paper-3); color: var(--ink-2); font: inherit; font-weight: 700; font-size: var(--t-14); cursor: pointer;
     transition: background-color var(--d-fn) var(--ease), color var(--d-fn) var(--ease), box-shadow var(--d-fn) var(--ease); }
   .chipbtn[aria-pressed='true'] { background: var(--paper-2); color: var(--ink); box-shadow: var(--sh-2); }
-  @media (hover: hover) { .chipbtn:hover:not([aria-pressed='true']) { background: var(--hover); color: var(--ink); } }
+  @media (hover: hover) { .chipbtn:hover:not([aria-pressed='true']) { background: var(--hover); color: var(--ink); transform: translateY(-1px); } }
   .key { display: inline-block; width: 12px; height: 12px; border-radius: var(--r-xs); flex: none; }
   .controls { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
   .ctl { display: flex; align-items: center; gap: var(--s-2); position: relative; }
@@ -391,11 +391,11 @@
     padding: 0 var(--s-2) var(--s-2); border-bottom: 1.5px solid var(--ink-3); }
   .dhead .label { font-size: var(--t-11); }
   .lnote { padding-top: var(--s-2); max-width: 86ch; }
-  .auditl { display: grid; gap: var(--s-2); margin: var(--s-3) 0 0; padding: var(--s-3); border: 1px dashed var(--ink-3); border-radius: var(--r-sm); font-size: var(--t-11); max-width: 86ch; }
+  .auditl { display: grid; gap: var(--s-2); margin: var(--s-3) 0 0; padding: var(--s-3); border: 1px dashed var(--ink-3); border-radius: var(--r-sm); background: var(--paper-2); font-size: var(--t-11); max-width: 86ch; }
   .auditl div { display: grid; grid-template-columns: minmax(120px, 190px) 1fr; gap: var(--s-3); }
   .auditl dt { font-weight: 700; } .auditl dd { margin: 0; color: var(--ink-2); }
   @media (max-width: 640px) { .auditl div { grid-template-columns: 1fr; gap: 0; } }
-  .lnote kbd { font-family: var(--f-mono); font-size: var(--t-11); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 0 4px; }
+  .lnote kbd { font-family: var(--f-mono); font-size: var(--t-11); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 0 4px; background: var(--paper-2); }
   .rowcell { transition: opacity var(--d-fn) var(--ease), transform var(--d-fn) var(--ease), box-shadow var(--d-fn) var(--ease); }
   /* the row under the cursor lifts off the page; once you are walking, the others sit back a little */
   .rowcell.cur { position: relative; z-index: 1; background: var(--paper-2); outline: 1.5px solid var(--ink-3); outline-offset: -1.5px; transform: translateY(-1px); box-shadow: var(--sh-2); }

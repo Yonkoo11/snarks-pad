@@ -5,15 +5,15 @@ import { PublicKey } from "@solana/web3.js";
 import { CollectFeeMode, MigrationFeeOption, MigrationOption, TokenAuthorityOption, TokenType, type PoolConfig } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import BN from "bn.js";
 import { config } from "../src/config";
-import { assertWindowExact, buildConfigParams, feeAfterWindow, rowFromState, verifyConfigState } from "../src/dbc/config";
+import { CURVE_SHAPES, type CurveShape, detectShape, assertWindowExact, buildConfigParams, feeAfterWindow, rowFromState, verifyConfigState } from "../src/dbc/config";
 import { REVIEWED_WINDOW, TIER_MENU_BPS, windowScheduleOf } from "../src/dbc/reviewed";
 
 const { dbc } = config.solana;
 const CLAIMER = new PublicKey("ANcxBq4HpuCXhZxJE2MC6QXG1gkV9NFEYMrvcttnXAcL");
 
 /** A config exactly as the chain would return it for what buildConfigParams asks for (shape read from a real local config). `tier` picks the tier's config (default: the 1% one). */
-function goodState(over: Record<string, unknown> = {}, tier?: number): PoolConfig {
-  const p = buildConfigParams(tier);
+function goodState(over: Record<string, unknown> = {}, tier?: number, shape?: CurveShape): PoolConfig {
+  const p = buildConfigParams(tier, undefined, shape);
   const vest = (v: typeof p.partnerLiquidityVestingInfo) => ({ isInitialized: 0, ...v });
   return {
     quoteMint: dbc.quoteMint, feeClaimer: CLAIMER, leftoverReceiver: CLAIMER,
@@ -178,6 +178,39 @@ describe("the launch window of every tier (CONFIG-REVIEW-TIERS section 5)", () =
     for (const bps of TIER_MENU_BPS) {
       expect(verifyConfigState(goodState({}, bps), CLAIMER, bps)).toEqual([]);
       for (const other of TIER_MENU_BPS.filter((t) => t !== bps)) expect(verifyConfigState(goodState({}, bps), CLAIMER, other).length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("curve shapes", () => {
+  for (const shape of Object.keys(CURVE_SHAPES) as CurveShape[]) {
+    test(`${shape}: 16 points, passes its own read-back, fails the default and other shapes`, () => {
+      const p = buildConfigParams(undefined, undefined, shape);
+      expect(p.curve.length).toBe(16);
+      expect(verifyConfigState(goodState({}, undefined, shape), CLAIMER, undefined, undefined, undefined, shape)).toEqual([]);
+      expect(verifyConfigState(goodState({}, undefined, shape), CLAIMER).length).toBeGreaterThan(0);
+      for (const other of (Object.keys(CURVE_SHAPES) as CurveShape[]).filter((o) => o !== shape)) {
+        expect(verifyConfigState(goodState({}, undefined, shape), CLAIMER, undefined, undefined, undefined, other).length).toBeGreaterThan(0);
+      }
+    });
+  }
+});
+
+describe("detectShape and the shared raise target", () => {
+  test("names each shape from the curve alone, default for the reviewed curve, null for a tampered one", () => {
+    expect(detectShape(goodState(), CLAIMER)).toBe("default");
+    for (const shape of Object.keys(CURVE_SHAPES) as CurveShape[]) expect(detectShape(goodState({}, undefined, shape), CLAIMER)).toBe(shape);
+    const tampered = goodState({}, undefined, "wall") as unknown as { curve: { liquidity: BN }[] };
+    const seg = tampered.curve[3]!;
+    tampered.curve[3] = { ...seg, liquidity: seg.liquidity.addn(1) };
+    expect(detectShape(tampered as unknown as PoolConfig, CLAIMER)).toBeNull();
+  });
+  test("every shape raises the same target as the default (within 0.001% of 666.67M)", () => {
+    const base = BigInt(buildConfigParams().migrationQuoteThreshold.toString());
+    for (const shape of Object.keys(CURVE_SHAPES) as CurveShape[]) {
+      const t = BigInt(buildConfigParams(undefined, undefined, shape).migrationQuoteThreshold.toString());
+      const diff = t > base ? t - base : base - t;
+      expect(diff * 100_000n < base).toBe(true);
     }
   });
 });

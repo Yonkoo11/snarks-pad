@@ -70,7 +70,8 @@ comma() { echo "$*" | sed 's/  */, /g'; } # "a b c" -> "a, b, c"
 site_block() { # <instance> <hosts...>
   local inst="$1"; shift
   instance_load "$inst"
-  sed -e "s|__HOSTS__|$(comma "$@")|" -e "s|__PORT__|$I_PORT|g" -e "s|__WEB__|$I_WEB|" -e "s|__PUBLIC__|$I_PUBLIC|g" -e "s|__LOGNAME__|$I_NAME|" "$TEMPLATES/Caddyfile.site"
+  sed -e "s|__HOSTS__|$(comma "$@")|" -e "s|__PORT__|$I_PORT|g" -e "s|__WEB__|$I_WEB|" -e "s|__PUBLIC__|$I_PUBLIC|g" -e "s|__LOGNAME__|$I_NAME|" "$TEMPLATES/Caddyfile.site" \
+    | awk -v inst="$inst" -v f="$TEMPLATES/Caddyfile.pmamm" '/^__PMAMM__$/ { if (inst == "snarks") while ((getline l < f) > 0) print l; next } { print }'
 }
 
 render_variant() { # <live instance>

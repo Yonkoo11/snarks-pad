@@ -3,7 +3,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { Keypair } from "@solana/web3.js";
 import * as db from "../src/db";
-import { reconcileMigrations, type MigrationLook } from "../src/dbc/graduation";
+import { OPEN_CURVE_RECHECK_MS, forgetOpenCurves, reconcileMigrations, type MigrationLook } from "../src/dbc/graduation";
 import { ChainUnavailableError } from "../src/rpcGuard";
 
 const made: string[] = [];
@@ -85,5 +85,44 @@ describe("the API's migration sweep", () => {
     } finally {
       console.error = quiet;
     }
+  });
+});
+
+describe("how often the sweep asks the chain", () => {
+  test("an open curve is not read again for the recheck wait, a full curve and a failed read are read every round, and the wait ends", async () => {
+    forgetOpenCurves();
+    const open = coin("OPENW");
+    const full = coin("FULLW");
+    const bad = coin("BADW");
+    const pools = (m: string) => db.getCoin(m)!.poolId!;
+    const stages = { [pools(open)]: "open", [pools(full)]: "complete", [pools(bad)]: new Error("not found") } as Record<string, "open" | "complete" | Error>;
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      const t0 = 1_000_000;
+      const first = fakeLook(stages);
+      await reconcileMigrations(first, t0);
+      for (const p of [open, full, bad]) expect(first.asked).toContain(pools(p));
+      const second = fakeLook(stages);
+      await reconcileMigrations(second, t0 + 60_000);
+      expect(second.asked).not.toContain(pools(open));
+      expect(second.asked).toContain(pools(full));
+      expect(second.asked).toContain(pools(bad));
+      const later = fakeLook(stages);
+      await reconcileMigrations(later, t0 + OPEN_CURVE_RECHECK_MS);
+      expect(later.asked).toContain(pools(open));
+    } finally {
+      console.error = quiet;
+      forgetOpenCurves();
+    }
+  });
+  test("a curve that was open and then migrates is recorded at the next look", async () => {
+    forgetOpenCurves();
+    const c = coin("FLIPW");
+    const pool = db.getCoin(c)!.poolId!;
+    await reconcileMigrations(fakeLook({ [pool]: "open" }), 5_000_000);
+    const look = fakeLook({ [pool]: "migrated" });
+    expect(await reconcileMigrations(look, 5_000_000 + OPEN_CURVE_RECHECK_MS)).toContain("FLIPW");
+    forgetOpenCurves();
   });
 });

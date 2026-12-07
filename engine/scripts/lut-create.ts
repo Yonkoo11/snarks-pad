@@ -11,7 +11,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { config } from "../src/config";
 import * as db from "../src/db";
 import { launchInstructions } from "../src/dbc/launch";
-import { LUT_CREATE_FLAG, runLutCreate } from "../src/dbc/lut";
+import { LUT_CREATE_FLAG, runLutCreate } from "../src/dbc/lutCreate";
 import { metadataUrl } from "../src/publicFiles/paths";
 
 const arg = (name: string): string | undefined => {

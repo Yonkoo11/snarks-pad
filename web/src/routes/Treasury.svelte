@@ -265,7 +265,7 @@
   .all.note { transform: rotate(-.5deg); width: auto; }
   .door2 { display: grid; gap: var(--s-6); padding: clamp(20px, 3vw, 40px); }
   .rows.onpaper { background: var(--paper-2); border-radius: var(--r-xs); box-shadow: var(--sh-2); padding: var(--s-2) var(--s-5); }
-  .earned { display: inline-grid; justify-items: center; gap: 0; padding: 2px 8px; border: 1.5px solid var(--good); border-radius: var(--r-xs);
+  .earned { display: inline-grid; justify-items: center; gap: 0; padding: 2px 8px; border: 1.5px solid var(--good); border-radius: var(--r-xs); background: var(--paper-2);
     color: var(--good); font-family: var(--f-mono); font-size: var(--t-11); font-weight: 700; letter-spacing: .08em; line-height: 1.2;
     transform: rotate(-2deg); }
   .earned small { font-size: 9px; letter-spacing: .04em; font-weight: 400; text-transform: none; }

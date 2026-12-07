@@ -1,8 +1,8 @@
 // The routes and how a page address maps to one: / (the Pad door), /coins (the catalog), /coin/:mint[?ref=<wallet>],
-// /u/:wallet[?tab=...], /me[?tab=...], /launch, /launch-zcash, /shielded, /payouts (alias /treasury), /stats, /how, /creators, /terms, /privacy, /risk. Pure, so a test can read it; router.svelte.ts holds the live state.
+// /u/:wallet[?tab=...], /me[?tab=...], /launch, /launch-zcash, /shielded, /payouts (alias /treasury), /stats, /how, /developers, /creators, /terms, /privacy, /risk. Pure, so a test can read it; router.svelte.ts holds the live state.
 import { isProfileTab, type ProfileTab } from './profile'
 
-export type PageName = 'coins' | 'launch' | 'launch-zcash' | 'shielded' | 'treasury' | 'stats' | 'how' | 'creators' | 'terms' | 'privacy' | 'risk'
+export type PageName = 'coins' | 'launch' | 'launch-zcash' | 'shielded' | 'treasury' | 'stats' | 'how' | 'developers' | 'creators' | 'terms' | 'privacy' | 'risk'
 export type Route =
   | { name: 'home' }
   | { name: 'coin'; mint: string }
@@ -11,7 +11,7 @@ export type Route =
   | { name: PageName }
   | { name: 'missing' }
 
-const PAGES: readonly PageName[] = ['coins', 'launch', 'launch-zcash', 'shielded', 'treasury', 'stats', 'how', 'creators', 'terms', 'privacy', 'risk']
+const PAGES: readonly PageName[] = ['coins', 'launch', 'launch-zcash', 'shielded', 'treasury', 'stats', 'how', 'developers', 'creators', 'terms', 'privacy', 'risk']
 
 /** A path part as typed, or null when it is not valid percent-encoding (a mistyped link is "no page here", never an error). */
 function decode(part: string): string | null {

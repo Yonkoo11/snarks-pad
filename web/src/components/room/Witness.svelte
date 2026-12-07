@@ -10,7 +10,7 @@
 
 <style>
   .w { display: inline-block; width: var(--sz); height: var(--sz); flex: none; border-radius: var(--r-sm); overflow: hidden; background: var(--paper-2); box-shadow: var(--sh-1); }
-  img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 30%; transform-origin: 50% 90%; transition: transform 420ms var(--ease); }
+  img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 30%; transform-origin: 50% 90%; transition: transform 300ms var(--ease); }
   .working img { transform: rotate(6deg) translateX(2px); animation: lean 1.6s ease-in-out infinite alternate; }
   .match { animation: press 260ms var(--ease) backwards; }
   .match img { transform: rotate(-3deg); }

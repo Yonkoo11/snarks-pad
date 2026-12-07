@@ -104,6 +104,7 @@ export interface Api {
   // An unsigned claim for the coin's creator to sign and send; the pad signs nothing and holds nothing here. 403 not_creator for any other wallet.
   creatorClaimTx(mint: string, wallet: string, kind?: 'curve' | 'pool'): Promise<{ tx: string; kind: 'curve' | 'pool'; claimableZats: string }>
   // Claim to shielded: one unsigned transaction that claims the fee and moves it to the pad's ZEC account; after it lands, creatorCredit has the pad read it from the chain so the next shielded round pays the wallet's Zcash address. 400 not_opted_in without an active opt-in.
+  sponsorClaimFee(mint: string, wallet: string): Promise<{ signature: string; lamports: string }>
   creatorClaimShieldedTx(mint: string, wallet: string, kind?: 'curve' | 'pool'): Promise<{ tx: string; kind: 'curve' | 'pool'; claimableZats: string }>
   creatorCredit(wallet: string, signature: string): Promise<{ amountZats: string }>
   // v2.7: the coin's picture from the creator's device. Answers where the engine stored it; that address is what launchTx takes as imageUrl.
@@ -201,6 +202,7 @@ const real: Api = {
   tiers: () => http('GET', '/tiers'),
   creatorFees: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/creator-fees`),
   creatorClaimTx: (mint, wallet, kind) => http('POST', `/coins/${encodeURIComponent(mint)}/creator-claim-tx`, { wallet, ...(kind ? { kind } : {}) }),
+  sponsorClaimFee: (mint, wallet) => http('POST', `/coins/${encodeURIComponent(mint)}/creator-sponsor`, { wallet }),
   creatorClaimShieldedTx: (mint, wallet, kind) => http('POST', `/coins/${encodeURIComponent(mint)}/creator-claim-shielded-tx`, { wallet, ...(kind ? { kind } : {}) }),
   creatorCredit: (wallet, signature) => http('POST', '/creator-credit', { wallet, signature }),
   upload: (file) => postUpload(file),
@@ -275,6 +277,9 @@ export function tradeErrorText(e: unknown): string {
   if (/reject|denied|cancel/i.test(m)) return 'You closed the wallet prompt. Nothing was signed.'
   if (refusedBeforeSend(m) === 'expired') return EXPIRED_TEXT
   if (/insufficient|0x1\b|not enough/i.test(m)) return 'Your wallet does not hold enough for this trade (the amount plus a little SOL for the network fee).'
+  // Phantom's -32603 "Unexpected error": a failure inside the extension before anything is signed. Not the trade and not the balance: the same
+  // trade shape signed fine from the same account on 2026-11-08 and simulated clean on chain while Phantom kept refusing it (2026-11-15).
+  if (/unexpected error/i.test(m)) return 'Phantom could not sign this trade (its own error, code -32603). Nothing was sent. Lock and unlock Phantom, or reload the extension and this page, then try again. If it keeps failing, connect another wallet.'
   // ExceededSlippage is error 6002 (0x1772) in both the DBC and the DAMM v2 program (their IDLs)
   if (/slippage|0x1772|\b6002\b/i.test(m)) return 'The price moved more than your slippage allows. Raise the slippage or try again.'
   if (/timeout|timed out/i.test(m)) return 'The network did not answer in time. Check your wallet before trying again: the trade may have gone through.'

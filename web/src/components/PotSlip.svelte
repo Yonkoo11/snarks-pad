@@ -56,11 +56,11 @@
   .big { font-size: clamp(24px, 2vw, 30px); font-weight: 500; line-height: 1.1; }
   .usd { font-size: var(--t-14); color: var(--ink-3); }
   .for { font-size: var(--t-14); color: var(--ink-2); }
-  .of { font-size: var(--t-14); max-width: 44ch; }
+  .of { font-size: var(--t-16); max-width: 44ch; }
   .clock { font-size: var(--t-14); font-weight: 700; }
   .cut { font-size: var(--t-14); padding: var(--s-2) var(--s-3); background: var(--paper-3); border-radius: var(--r-sm); max-width: 44ch; }
   .last { font-size: var(--t-14); }
-  .rule { font-size: var(--t-14); border-top: 1px dashed var(--line); padding-top: var(--s-2); max-width: 44ch; }
+  .rule { font-size: var(--t-16); border-top: 1px dashed var(--line); padding-top: var(--s-2); max-width: 44ch; }
   /* the slip sits flat on a phone, like the hero's proof strip */
   @media (max-width: 640px) { .slip { transform: none; } }
 </style>

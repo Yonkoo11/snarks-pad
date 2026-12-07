@@ -1,15 +1,23 @@
 import { describe, expect, test } from 'bun:test'
-import { checkBaseTxs, BaseSendError, BASE_USDC, PEER_ESCROW, type BaseExpect, type BaseTx } from './baseSend'
+import { checkBaseTxs, BaseSendError, BASE_USDC, PEER_ESCROW, PEER_INTENT_GUARDIAN, type BaseExpect, type BaseTx } from './baseSend'
 
-// Real-shaped calldata, as Peer's prepare() returned on production (2026-11-12): approve(escrow, amount) on Base USDC with the SDK's
-// attribution suffix, then createDeposit(tuple) on the escrow. Withdraw: withdrawDeposit(id), at most after pruneExpiredIntents(id).
+// Real-shaped calldata, as Peer's prepare() returns on production: approve(escrow, amount) on Base USDC with the SDK's attribution suffix,
+// then EscrowV2.createDeposit(tuple) on the escrow (selector 0xab3532c8 since the SDK moved to V2; the V1 one was 0x1abcbe63).
+// Withdraw: withdrawDeposit(id), at most after pruneExpiredIntents(id).
 const word = (v: bigint | string) => BigInt(v).toString(16).padStart(64, '0')
 const AMOUNT = 9_580_167n
 const approveData = (amount: bigint, spender = PEER_ESCROW) => '0x095ea7b3' + word(spender) + word(amount) + 'abcd'
 const approve: BaseTx = { to: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', data: approveData(AMOUNT), value: '0', chainId: 8453 }
-// createDeposit(CreateDepositParams): the struct's offset, then token, amount, intentAmountRange min and max, then the dynamic tail
-const depositData = (amount: bigint, token: string = BASE_USDC, offset = 32n) => '0x1abcbe63' + word(offset) + word(token) + word(amount) + word(1n) + word(amount) + 'ab'.repeat(200)
+// createDeposit(CreateDepositParams) head: the struct's offset, token, amount, intentAmountRange min and max, three tail offsets, delegate,
+// intentGuardian, retainOnEmpty, then the dynamic tail (payment methods, gating service, currencies: checked by the server, not here).
+type Head = { token?: string; offset?: bigint; min?: bigint; max?: bigint; delegate?: string; guardian?: string; retain?: bigint; selector?: string }
+const depositData = (amount: bigint, h: Head = {}) =>
+  (h.selector ?? '0xab3532c8') + word(h.offset ?? 32n) + word(h.token ?? BASE_USDC) + word(amount) + word(h.min ?? 1_000_000n) + word(h.max ?? amount) +
+  word(0x140n) + word(0x180n) + word(0x240n) + word(h.delegate ?? 0n) + word(h.guardian ?? PEER_INTENT_GUARDIAN) + word(h.retain ?? 0n) + 'ab'.repeat(200)
 const deposit: BaseTx = { to: '0x777777779d229cdF3110e9de47943791c26300Ef', data: depositData(AMOUNT), value: '0', chainId: 8453 }
+// The order for 9,580,167 units encoded with Peer's own EscrowV2 ABI (engine/test/peer-order.ts realOrder via viem, 2026-11-15): the server's
+// pinned fields, a 0x5b.. payee hash, Chainlink adapter 0xfc81…39ef, maxStaleness 86400.
+const REAL_DEPOSIT = '0xab3532c80000000000000000000000000000000000000000000000000000000000000020000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda029130000000000000000000000000000000000000000000000000000000000922e8700000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000000000000000000000000000000000000922e87000000000000000000000000000000000000000000000000000000000000014000000000000000000000000000000000000000000000000000000000000001800000000000000000000000000000000000000000000000000000000000000240000000000000000000000000000000000000000000000000000000000000000000000000000000000000000083671606454fa72ba1e2831e18c5090d2562941400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001790dd0cc68b6e7f474649a6c0a5463a964be9d2589e2076b6dc99f5701543f5100000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000000396d31055db28c0c6f36e8b36f18fe7227248a975b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020c4ae21aac0c6549d71dd96035b7e0bdb6c79ebdba8891b666115bc976d16a29e00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000060000000000000000000000000fc81d1b5841e697973af3072fc8e03af76cb39ef0000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000151800000000000000000000000000000000000000000000000000000000000000000'
 const withdraw = (id: bigint): BaseTx => ({ to: PEER_ESCROW, data: '0x33289a46' + word(id), value: '0', chainId: 8453 })
 const prune = (id: bigint): BaseTx => ({ to: PEER_ESCROW, data: '0x3abb7c06' + word(id), value: '0', chainId: 8453 })
 const order: BaseExpect = { kind: 'order', amountUsdc: AMOUNT }
@@ -58,12 +66,24 @@ describe('checkBaseTxs: order', () => {
     refuses([approve, { ...deposit, data: '0x33289a46' + word(1n) }], order, 'withdraw where createDeposit should be')
     refuses([approve, { ...deposit, to: BASE_USDC }], order, 'createDeposit on USDC')
   })
-  test('decodes the deposit struct: token must be Base USDC, amount exactly this order', () => {
+  test('the order encoded with the SDK ABI itself passes, and its head is the one these tests build', () => {
+    expect(REAL_DEPOSIT.slice(0, 10 + 11 * 64)).toBe(depositData(AMOUNT).slice(0, 10 + 11 * 64))
+    expect(checkBaseTxs([approve, { ...deposit, data: REAL_DEPOSIT }], order)).toHaveLength(2)
+    expect(checkBaseTxs([{ ...approve, data: approveData(150_000n) }, { ...deposit, data: depositData(150_000n, { min: 150_000n }) }], { kind: 'order', amountUsdc: 150_000n })).toHaveLength(2)
+  })
+  test('decodes the deposit head: USDC, exactly this amount and range max, no delegate, Peer\'s guardian, not kept open', () => {
     refuses([approve, { ...deposit, data: depositData(AMOUNT + 1n) }], order, 'deposit of more than approved')
     refuses([approve, { ...deposit, data: depositData(AMOUNT - 1n) }], order, 'deposit of less than the order')
-    refuses([approve, { ...deposit, data: depositData(AMOUNT, '0x' + '4'.repeat(40)) }], order, 'another token')
-    refuses([approve, { ...deposit, data: depositData(AMOUNT, BASE_USDC, 64n) }], order, 'another layout')
-    refuses([approve, { ...deposit, data: '0x1abcbe63' + word(32n) + word(BASE_USDC) }], order, 'truncated deposit')
+    refuses([approve, { ...deposit, data: depositData(AMOUNT, { max: AMOUNT + 1n }) }], order, 'range max above the amount')
+    refuses([approve, { ...deposit, data: depositData(AMOUNT, { token: '0x' + '4'.repeat(40) }) }], order, 'another token')
+    refuses([approve, { ...deposit, data: depositData(AMOUNT, { offset: 64n }) }], order, 'another layout')
+    refuses([approve, { ...deposit, data: depositData(AMOUNT, { delegate: '0x' + '4'.repeat(40) }) }], order, 'a delegate')
+    refuses([approve, { ...deposit, data: depositData(AMOUNT, { guardian: '0x' + '4'.repeat(40) }) }], order, 'another guardian')
+    refuses([approve, { ...deposit, data: depositData(AMOUNT, { guardian: '0x' + '0'.repeat(40) }) }], order, 'no guardian')
+    refuses([approve, { ...deposit, data: depositData(AMOUNT, { retain: 1n }) }], order, 'kept open after payout')
+    refuses([approve, { ...deposit, data: depositData(AMOUNT, { selector: '0x1abcbe63' }) }], order, 'the V1 selector')
+    refuses([approve, { ...deposit, data: '0xab3532c8' + word(32n) + word(BASE_USDC) }], order, 'truncated deposit')
+    refuses([approve, { ...deposit, data: depositData(AMOUNT).slice(0, 10 + 9 * 64) }], order, 'head cut before the guardian')
   })
 })
 

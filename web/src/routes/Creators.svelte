@@ -20,6 +20,13 @@
 <section class="wrap pad">
   <h1 class="display">Creator competition</h1>
   <p class="lead">{PRIZE_POOL} $SNARKS (1.1% of supply) for creators on Snarks Pad, whether you launched last month or launch tomorrow. {windowText()}</p>
+  {#if COMPETITION.result}
+    <section class="result">
+      <h2 class="h3">Result</h2>
+      <p>{COMPETITION.result.text}</p>
+      {#if COMPETITION.result.outputUrl}<p><a href={COMPETITION.result.outputUrl} rel="noopener">Read the script's output, every holder wallet listed</a></p>{/if}
+    </section>
+  {/if}
   <div class="parts">
     {#each parts as part (part.h)}
       <section>

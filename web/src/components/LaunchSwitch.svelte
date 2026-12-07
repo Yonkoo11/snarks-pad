@@ -9,7 +9,7 @@
 </nav>
 
 <style>
-  .lswitch { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 18px; border: 1px solid currentColor; border-radius: 999px; max-width: 100%; }
+  .lswitch { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 18px; border: 1px solid currentColor; border-radius: 999px; max-width: 100%; background: var(--paper-2); }
   .lswitch a { padding: 8px 16px; border-radius: 999px; text-decoration: none; color: inherit; opacity: .7; font-weight: 600; font-size: .95rem; white-space: nowrap; }
   .lswitch a.on { opacity: 1; background: currentColor; }
   .lswitch a.on { color: inherit; }

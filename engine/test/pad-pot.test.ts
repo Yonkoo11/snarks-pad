@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { handleRequest } from "../src/api";
 import { config } from "../src/config";
-import { buildPadPot, clearPadPot, padPotOf } from "../src/dbc/pot";
+import { PACED_RETRIES, PAD_POT_STALE_MAX_MS, buildPadPot, clearPadPot, padPotOf, readWhenPaced } from "../src/dbc/pot";
 
 const read = (curve: bigint, pool: bigint, readAtMs: number) => ({ curve, pool, readAtMs, tierBps: 100, creatorPct: 0 }); // coins on the first 1% setup (creator 0); the new setup is in tiers.test.ts
 
@@ -38,10 +38,41 @@ describe("the pad's pot", () => {
     expect(await padPotOf([], 80_000)).toEqual(view);
   });
 
+  test("a due read serves the last good pot while it is recent, and waits for a fresh read once it is older than the stale limit", async () => {
+    clearPadPot();
+    const t0 = 1_000;
+    const first = await padPotOf([], t0);
+    const recent = await padPotOf([], t0 + 31_000); // due again, last good is 31 s old: served at once
+    expect(recent).toBe(first);
+    const old = await padPotOf([], t0 + PAD_POT_STALE_MAX_MS + 1); // last good is too old: this call gets the fresh read
+    expect(old).not.toBe(first);
+    clearPadPot();
+  });
+
   test("the route exists and answers JSON (an unknown path is 404)", async () => {
     // The shared test database holds other files' launched coins, whose pools are not on any chain here, so the route may answer 503: only the shape of a 200 is checked.
     const res = await handleRequest(new Request("http://pad.test/api/pot"));
     expect([200, 503]).toContain(res.status);
     expect(res.headers.get("content-type") ?? "").toContain("application/json");
+  });
+});
+
+describe("a coin refused as paced", () => {
+  const paced = () => new Error("chain unavailable (paced): the next free turn is 2616 ms away, past this call's 2500 ms timeout");
+  test("is asked again after a wait and the pot gets its value", async () => {
+    let calls = 0;
+    const waits: number[] = [];
+    const v = await readWhenPaced(async () => (++calls < 3 ? Promise.reject(paced()) : "ok"), async (ms) => void waits.push(ms));
+    expect(v).toBe("ok");
+    expect(calls).toBe(3);
+    expect(waits).toEqual([1500, 1500]);
+  });
+  test("gives up after the retries, and does not retry a real chain failure", async () => {
+    let calls = 0;
+    await expect(readWhenPaced(async () => (++calls, Promise.reject(paced())), async () => undefined)).rejects.toThrow("paced");
+    expect(calls).toBe(PACED_RETRIES + 1);
+    let real = 0;
+    await expect(readWhenPaced(async () => (++real, Promise.reject(new Error("chain unavailable (timeout): no answer"))), async () => undefined)).rejects.toThrow("timeout");
+    expect(real).toBe(1);
   });
 });

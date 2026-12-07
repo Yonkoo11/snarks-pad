@@ -7,7 +7,8 @@ import { Keypair } from "@solana/web3.js";
 import { clearXmoneyLimiters, handleXmoneyRoute, type PeerClient, type PeerPrepared, type XmoneyDeps } from "../src/api/xmoneyRoutes";
 import { ApiFail } from "../src/api/validate";
 import { quoteSigningMessage, type OneClickClient, type QuoteResponse } from "../src/swap/near1click-api";
-import { BASE_MIN_GAS_WEI, BASE_USDC, PEER_ESCROW, type BaseReader, type BaseReceipt } from "../src/swap/baseRpc";
+import { BASE_MIN_GAS_WEI, BASE_USDC, PEER_ESCROW, PEER_SELECTOR, type BaseReader, type BaseReceipt } from "../src/swap/baseRpc";
+import { orderData } from "./peer-order";
 import {
   BASE_ETH_ASSET, BASE_USDC_ASSET, XMONEY_GAS_ZATS, XMONEY_MIN_ZATS, buildXmoneyQuoteRequest, normalizeXHandle, xmoneyLegView, xmoneyQuoteProblems,
   xmoneyStatusView, type XmoneyLeg,
@@ -127,8 +128,8 @@ describe("routes", () => {
   const word = (v: bigint | string) => BigInt(v).toString(16).padStart(64, "0");
   const approveData = (amount: bigint, spender = PEER_ESCROW) => "0x095ea7b3" + word(spender) + word(amount) + "abcd";
   const approve = { to: BASE_USDC, data: approveData(9_580_167n), value: 0n, chainId: 8453 };
-  // createDeposit(CreateDepositParams): the struct's offset, then token, amount, intentAmountRange min and max, then the dynamic tail.
-  const createData = (amount: bigint, token: string = BASE_USDC, offset = 32n) => "0x1abcbe63" + word(offset) + word(token) + word(amount) + word(1n) + word(amount) + "ab".repeat(200);
+  // createDeposit(CreateDepositParams), encoded with the real EscrowV2 ABI (test/peer-order.ts); the engine decodes every field of it.
+  const createData = (amount: bigint, token: string = BASE_USDC) => orderData(amount, { token });
   const create = { to: PEER_ESCROW, data: createData(9_580_167n), value: 0n, chainId: 8453 };
   const withdraw = (id: bigint) => ({ to: PEER_ESCROW, data: "0x33289a46" + word(id), value: 0n, chainId: 8453 });
   const prune = (id: bigint) => ({ to: PEER_ESCROW, data: "0x3abb7c06" + word(id), value: 0n, chainId: 8453 });
@@ -266,8 +267,9 @@ describe("routes", () => {
       [approve, { ...create, data: createData(amount + 1n) }], // deposit of more than approved
       [approve, { ...create, data: createData(amount - 1n) }], // deposit of less than the order
       [approve, { ...create, data: createData(amount, "0x4444444444444444444444444444444444444444") }], // another token
-      [approve, { ...create, data: createData(amount, BASE_USDC, 64n) }], // another layout
-      [approve, { ...create, data: "0x1abcbe63" + word(32n) + word(BASE_USDC) }], // truncated deposit
+      [approve, { ...create, data: orderData(amount, { delegate: "0x4444444444444444444444444444444444444444" }) }], // a delegate who could change the deposit
+      [approve, { ...create, data: orderData(amount, { retainOnEmpty: true }) }], // kept open after it is paid out
+      [approve, { ...create, data: PEER_SELECTOR.createDeposit + word(32n) + word(BASE_USDC) }], // truncated deposit
       [create, approve], // swapped
       [approve], // lone approve
       [create], // lone deposit

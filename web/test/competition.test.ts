@@ -11,7 +11,11 @@ describe('creator competition', () => {
     expect(t).not.toMatch(/[\[\]]/)
   })
   test('with dates: both ends are named in UTC', () => {
-    expect(windowText({ start: '2026-11-10', end: '2026-11-23' })).toBe('It runs from 10 Nov 2026 to 23 Nov 2026, UTC, 14 days.')
+    const end = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)
+    expect(windowText({ start: '2020-01-01', end })).toMatch(/^It runs from 1 Jan 2020 to .+, UTC, 14 days\.$/)
+  })
+  test('after the last day the text is in the past tense', () => {
+    expect(windowText({ start: '2020-01-01', end: '2020-01-14' })).toBe('It ran from 1 Jan 2020 to 14 Jan 2020, UTC, 14 days.')
   })
   test('the page source has no leftover placeholder', () => {
     const src = readFileSync(fileURLToPath(new URL('../src/routes/Creators.svelte', import.meta.url)), 'utf8')

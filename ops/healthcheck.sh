@@ -116,6 +116,9 @@ read_engine_alerts
 # The problems line goes to the journal every run, and to the phone once when it appears, again when its text changes, and otherwise at most every
 # PAD_HEALTH_REPEAT_MINUTES (default 60) while it stands (2026-10-07: a parked round sent the owner the same line every 5 minutes); when it clears,
 # one "recovered" line. PAD_HEALTH_PROBLEMS_SENT (default /var/lib/<instance>/data/health-problems-sent) keeps when and what was last sent.
+# "Its text changes" ignores digits: the line carries counters that move every run ("overdue by 219h 42m", "health log is 785970s old"), and
+# comparing them literally sent the owner a message every 5 minutes for ten days (2026-11-07 to 2026-11-17, 1,935 messages).
+same_problem() { [ "$(tr -d 0-9 <<<"$1")" = "$(tr -d 0-9 <<<"$2")" ]; }
 problems_text=""; [ "${#problems[@]}" -eq 0 ] || problems_text="$LABEL: $(IFS=';'; echo "${problems[*]}")"
 PSENT="${PAD_HEALTH_PROBLEMS_SENT:-/var/lib/$INSTANCE/data/health-problems-sent}"
 last_at=0; last_text=""
@@ -123,7 +126,7 @@ if [ -f "$PSENT" ]; then last_at="$(sed -n 1p "$PSENT")"; last_text="$(sed -n '2
 case "$last_at" in ''|*[!0-9]*) last_at=0 ;; esac
 say_problems=""
 if [ -n "$problems_text" ]; then
-  if [ "$problems_text" != "$last_text" ] || [ $(( $(date +%s) - last_at )) -ge $(( ${PAD_HEALTH_REPEAT_MINUTES:-60} * 60 )) ]; then say_problems="$problems_text"; fi
+  if ! same_problem "$problems_text" "$last_text" || [ $(( $(date +%s) - last_at )) -ge $(( ${PAD_HEALTH_REPEAT_MINUTES:-60} * 60 )) ]; then say_problems="$problems_text"; fi
 elif [ -n "$last_text" ]; then
   say_problems="$LABEL: recovered (was: ${last_text#"$LABEL: "})"
 fi

@@ -80,11 +80,11 @@ if [ "$INSTANCE" = snarksm ]; then
   bash ops/build-mainnet-web.sh --no-place
   OUT=web/dist-mainnet
 else
-  ( cd web && VITE_API=real VITE_API_BASE=/api VITE_RPC=https://api.devnet.solana.com npx vite build --outDir dist-devnet --emptyOutDir > /dev/null )
+  ( cd web && VITE_API=real VITE_API_BASE=/api VITE_RPC=https://api.devnet.solana.com VITE_PMAMM_RPC=https://test.snarks.fun/pmamm/rpc VITE_PMAMM_GAS_URL=https://test.snarks.fun/pmamm npx vite build --outDir dist-devnet --emptyOutDir > /dev/null )
   OUT=web/dist-devnet
   js="$(cat $OUT/assets/*.js)"
   grep -q 'api.devnet.solana.com' <<< "$js" || { echo "the devnet bundle does not name devnet; not placing it" >&2; exit 1; }
-  if grep -qiE 'helius|alchemy' <<< "$js"; then echo "the devnet bundle names a keyed RPC; not placing it" >&2; exit 1; fi
+  if grep -qiE 'helius|api-key=' <<< "$js"; then echo "the devnet bundle names a keyed RPC (helius or api-key=); not placing it" >&2; exit 1; fi
 fi
 
 echo "4/4 restart, then the site at once"

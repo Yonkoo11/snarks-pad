@@ -133,7 +133,7 @@
   .wax-base { fill: var(--pink-soft); } .wax-hatch { fill: url(#env-hatch); stroke: var(--pink); stroke-width: 2; }
   .wax { animation: stamp 320ms var(--ease) backwards; transform-origin: 110px 112px; }
   @keyframes stamp { from { transform: scale(1.5); opacity: 0; } }
-  .who { position: absolute; z-index: 2; transition: top 420ms var(--ease), left 420ms var(--ease); pointer-events: none; filter: drop-shadow(0 2px 0 rgba(43, 36, 32, .2)); }
+  .who { position: absolute; z-index: 2; transition: top 300ms var(--ease), left 300ms var(--ease); pointer-events: none; filter: drop-shadow(0 2px 0 rgba(43, 36, 32, .2)); }
   .hold .who { transition: top 140ms linear; }
   .who.front { z-index: 4; }
   .who.popping .tilt { animation: pop 520ms var(--ease); }

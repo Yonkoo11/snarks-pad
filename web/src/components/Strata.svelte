@@ -80,7 +80,7 @@
     box-shadow: inset 0 0 0 1px var(--line);
   }
   .band.on button { box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--paper-2); }
-  @media (hover: hover) { .band button:hover { background: var(--paper-2); } }
+  @media (hover: hover) { .band button:hover { background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--line); } }
   .id { font-weight: 700; }
   .date { white-space: nowrap; }
   .body { display: flex; height: 100%; max-height: calc(var(--h) - 12px); align-self: center; min-width: 0; border-radius: 2px; overflow: hidden; background: repeating-linear-gradient(0deg, transparent 0 5px, var(--line) 5px 6px); }
@@ -99,7 +99,7 @@
   /* scrolled into view, a band settles into its place; no support, no motion */
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
-      .band { animation: settle linear both; animation-timeline: view(); animation-range: entry 0% entry 80%; }
+      .band { animation: settle ease-out both; animation-timeline: view(); animation-range: entry 0% entry 80%; }
       @keyframes settle { from { opacity: 0; transform: translateY(18px); } to { opacity: var(--fade); transform: none; } }
       .band.on { animation: none; }
     }

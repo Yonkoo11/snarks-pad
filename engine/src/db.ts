@@ -215,6 +215,10 @@ function migrate(d: Database): void {
       wallet TEXT PRIMARY KEY, zcashAddress TEXT NOT NULL,
       registeredAt TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1
     );
+    CREATE TABLE IF NOT EXISTS rings_optins (
+      wallet TEXT PRIMARY KEY, ringsKey TEXT NOT NULL,
+      registeredAt TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1
+    );
     CREATE TABLE IF NOT EXISTS dbc_configs (
       configId TEXT PRIMARY KEY, feeBps INTEGER NOT NULL, feeClaimer TEXT NOT NULL,
       migrationQuoteThreshold TEXT NOT NULL, dammConfig TEXT NOT NULL,
@@ -629,6 +633,30 @@ export function countActiveOptins(): number {
   return (getDb().query("SELECT COUNT(*) AS n FROM optins WHERE active = 1").get() as { n: number }).n;
 }
 
+// ---- rings opt-ins (Helius Privacy Rings delivery; a second table so the shielded opt-in rows never change) ----
+export interface RingsOptinRow { wallet: string; ringsKey: string; registeredAt: string; active: 0 | 1 }
+
+export function upsertRingsOptin(wallet: string, ringsKey: string): void {
+  getDb()
+    .query(
+      `INSERT INTO rings_optins (wallet,ringsKey,registeredAt,active) VALUES ($wallet,$key,$at,1)
+       ON CONFLICT(wallet) DO UPDATE SET ringsKey=excluded.ringsKey, registeredAt=excluded.registeredAt, active=1`,
+    )
+    .run({ $wallet: wallet, $key: ringsKey, $at: new Date().toISOString() });
+}
+
+export function deactivateRingsOptin(wallet: string): void {
+  getDb().query("UPDATE rings_optins SET active = 0 WHERE wallet = $wallet").run({ $wallet: wallet });
+}
+
+export function getRingsOptin(wallet: string): RingsOptinRow | null {
+  return getDb().query("SELECT * FROM rings_optins WHERE wallet = $wallet").get({ $wallet: wallet }) as RingsOptinRow | null;
+}
+
+export function listActiveRingsOptins(): RingsOptinRow[] {
+  return getDb().query("SELECT * FROM rings_optins WHERE active = 1").all() as RingsOptinRow[];
+}
+
 // ---- dbc configs ----
 export function insertDbcConfig(c: DbcConfigRow): void {
   getDb()
@@ -753,6 +781,12 @@ export function setMeta(key: string, value: string): void {
 
 export function deleteMeta(key: string): void {
   getDb().query("DELETE FROM meta WHERE key = $k").run({ $k: key });
+}
+
+/** Every meta key that starts with `prefix`, in key order. A plain prefix compare: LIKE would read the `_` in a prefix as a wildcard. */
+export function listMetaKeys(prefix: string): string[] {
+  const rows = getDb().query("SELECT key FROM meta WHERE substr(key, 1, length($p)) = $p ORDER BY key").all({ $p: prefix }) as { key: string }[];
+  return rows.map((r) => r.key);
 }
 
 // ---- faucet (devnet only) ----

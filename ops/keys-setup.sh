@@ -13,6 +13,10 @@
 #   sudo ops/keys-setup.sh <instance> signer  the pad's launch signer (Meteora's ask, 2026-10-08): the key every launch carries so trading terminals
 #                                             attribute it to the pad. Made under /etc/<instance>/api-keys (the API reads it; it holds nothing), never
 #                                             overwritten, LAUNCHPAD_SIGNER_PATH added to engine.env. Prints its public key. Works for both instances.
+#   sudo ops/keys-setup.sh <instance> sponsor the fee sponsor (2026-12-01): a DEDICATED key that tops up a Noir-only creator's address so it can pay the claim's
+#                                             network fee (engine/src/dbc/sponsor.ts). Made under /etc/<instance>/api-keys, never overwritten, SPONSOR_KEYPAIR_PATH
+#                                             added to engine.env. Prints its public key. It does NOT turn sponsoring on: fund it (about 0.2 SOL), then set
+#                                             SPONSOR_ENABLED=1 yourself. Never the keeper's key.
 # Nothing secret is printed or put on a command line. The devnet instance's keys came from the Mac (DEPLOY.md step 4) and
 # this script refuses to touch them. Paths come from the instance's engine.env, so the wallet made here is the one the engine opens.
 set -euo pipefail
@@ -21,7 +25,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 die() { echo "keys-setup: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "run as root (sudo)"
-[ $# -eq 2 ] || die "usage: keys-setup.sh <instance> keeper|treasury|pin|seed|seedcheck|status|signer"
+[ $# -eq 2 ] || die "usage: keys-setup.sh <instance> keeper|treasury|pin|seed|seedcheck|status|signer|sponsor"
 instance_load "$1" || exit 2
 [ "$I_MODE" = mainnet ] || [ "$2" = signer ] || die "only the mainnet instance: the devnet keys were copied from the Mac (ops/DEPLOY.md step 4); the signer step works for both"
 ENV_FILE="$I_ETC/engine.env"
@@ -176,6 +180,23 @@ cmd_signer() {
   echo "restart the API to pick it up: systemctl restart $I_NAME-api"
 }
 
+SPONSOR_KEY="$(setting SPONSOR_KEYPAIR_PATH "$SIGNER_DIR/sponsor.json")"
+under "$SPONSOR_KEY" "$SIGNER_DIR" || die "SPONSOR_KEYPAIR_PATH is not under $SIGNER_DIR"
+
+cmd_sponsor() {
+  local pub
+  install -d -m 700 -o "$I_USER" -g "$I_USER" "$SIGNER_DIR"
+  pub="$(runuser -u "$I_USER" -- env -C "$I_REPO/engine" -i HOME="$I_DATA" PATH=/usr/bin:/bin KEYPATH="$SPONSOR_KEY" sh -c 'umask 077; exec "$@"' sh "$I_BIN/bun" -e "$KEEPER_JS")" \
+    || die "could not make or read the sponsor key"
+  echo "$pub" | grep -qE '^[1-9A-HJ-NP-Za-km-z]{32,44}$' || die "unexpected answer instead of a public key"
+  stat -c '%a %U:%G' "$SPONSOR_KEY" | grep -qx "600 $I_USER:$I_USER" || die "$SPONSOR_KEY is not 0600 $I_USER"
+  if [ -z "$(setting SPONSOR_KEYPAIR_PATH "")" ]; then
+    if grep -q '^SPONSOR_KEYPAIR_PATH=' "$ENV_FILE"; then set_once SPONSOR_KEYPAIR_PATH "$SPONSOR_KEY"; else printf 'SPONSOR_KEYPAIR_PATH=%s\n' "$SPONSOR_KEY" >> "$ENV_FILE"; fi
+  fi
+  echo "fee sponsor public key (Solana): $pub"
+  echo "fund it with about 0.2 SOL, then set SPONSOR_ENABLED=1 in engine.env and restart: systemctl restart $I_NAME-api"
+}
+
 cmd_seedcheck() {
   devtool_pinned
   [ -f "$SEED_FILE" ] || die "no $SEED_FILE: it was never exported, or the owner has destroyed it"
@@ -202,5 +223,6 @@ case "$2" in
   seedcheck) cmd_seedcheck ;;
   status) cmd_status ;;
   signer) cmd_signer ;;
-  *) die "unknown step '$2' (keeper, treasury, pin, seed, seedcheck, status, signer)" ;;
+  sponsor) cmd_sponsor ;;
+  *) die "unknown step '$2' (keeper, treasury, pin, seed, seedcheck, status, signer, sponsor)" ;;
 esac

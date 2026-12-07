@@ -85,7 +85,7 @@
     border-block: 1px solid var(--line); font-size: var(--t-12); }
   .strip > div { display: grid; gap: 1px; align-content: start; }
   dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
-  .sub { font-weight: 400; color: var(--ink-3); font-size: var(--t-11); }
+  .sub { font-weight: 400; color: var(--ink-3); font-size: var(--t-12); }
   .viz { display: flex; align-items: center; min-height: 16px; }
   .strip .label { font-size: var(--t-11); }
   @media (max-width: 640px) { .strip { gap: var(--s-2) var(--s-4); } }

@@ -17,7 +17,7 @@ FAILS=0
 pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; FAILS=$((FAILS+1)); }
 
-S="$(ssh -o BatchMode=yes -o ConnectTimeout=20 "$SNARKS_HOST" "
+S="$(ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$SNARKS_HOST" "
   Q() { sudo -n sqlite3 -readonly -separator '|' /var/lib/$INSTANCE/data/$DBFILE \"\$1\" 2>&1; }
   E='$EPOCH'; [ -n \"\$E\" ] || E=\$(Q \"select id from epochs order by at desc limit 1\")
   echo \"epoch=\$E\"

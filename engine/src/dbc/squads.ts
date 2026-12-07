@@ -404,7 +404,7 @@ export class SquadsVaultFeeClaimer implements FeeClaimer {
     this.publicKey = vaultOf(opts.multisigPda, opts.vaultIndex);
     if (opts.batch) {
       this.prepareRound = (epochId, items) => this.prepareBatchRound(epochId, items);
-      this.finishRound = (epochId) => this.finishBatchRound(epochId);
+      this.finishRound = (epochId) => this.finishBatchRounds(epochId);
     }
   }
 
@@ -985,9 +985,30 @@ ${d.text}` };
   }
 
   /**
-   * After the coin loop: once the round's batch is over (Executed, Rejected, Cancelled, or stale and never approved), closes
-   * its inner accounts from the last to the first (the program's order) and then the batch and proposal accounts, rent to the
-   * multisig's rent collector (the keeper). Needs no rows. A batch still Active or Approved is left alone.
+   * After the coin loop, once per run: the current round's batch first, then every other round's batch still in meta. The
+   * engine only ever names the current epoch, so a batch whose close failed on a past run was never looked at again
+   * (Squads #63, #66 and #67 kept their rent locked that way, 2026-11-17). Each batch is tried on its own; the first failure
+   * is rethrown after the rest so the engine logs it and the next run tries again.
+   */
+  private async finishBatchRounds(epochId: string): Promise<void> {
+    const prefix = batchMetaKey("");
+    const others = db.listMetaKeys(prefix).map((k) => k.slice(prefix.length)).filter((id) => id !== epochId);
+    let failure: { err: unknown } | undefined;
+    for (const id of [epochId, ...others]) {
+      try {
+        await this.finishBatchRound(id);
+      } catch (err) {
+        console.error(`closing the batch accounts of ${id} failed:`, (err as Error)?.message ?? err);
+        failure ??= { err };
+      }
+    }
+    if (failure) throw failure.err;
+  }
+
+  /**
+   * Once a round's batch is over (Executed, Rejected, Cancelled, or stale and never approved), closes its inner accounts from
+   * the last to the first (the program's order) and then the batch and proposal accounts, rent to the multisig's rent
+   * collector (the keeper). Needs no rows. A batch still Active or Approved is left alone.
    */
   private async finishBatchRound(epochId: string): Promise<void> {
     const meta = this.readBatchMeta(epochId);
@@ -1012,15 +1033,18 @@ ${d.text}` };
       return;
     }
     const rentCollector = ms.rentCollector!;
+    // The program closes an inner account only at index == batch.size (which then falls by one), so the inner accounts still
+    // open are exactly 1..size, and the batch closes only at size 0. The batch close rides in the SAME transaction as the
+    // lowest inner closes: sent on its own right after them, its preflight ran on a node that had not yet seen those closes
+    // and failed with BatchNotEmpty (Squads #67, 2026-11-17). A batch already at size 0 (that failure's retry) gets it alone.
+    const groups: TransactionInstruction[][] = [];
     for (let hi = batch.size; hi >= 1; hi -= CLOSE_PER_TX) {
-      const ixs: TransactionInstruction[] = [];
-      for (let i = hi; i > Math.max(0, hi - CLOSE_PER_TX); i--) {
-        if ((await this.readInner(batchIndex, i)) === "absent") continue;
-        ixs.push(sqds.instructions.vaultBatchTransactionAccountClose({ multisigPda: this.multisigPda, rentCollector, batchIndex, transactionIndex: i }));
-      }
-      if (ixs.length > 0) await this.sendKeeper(ixs);
+      groups.push(Array.from({ length: Math.min(CLOSE_PER_TX, hi) }, (_, k) =>
+        sqds.instructions.vaultBatchTransactionAccountClose({ multisigPda: this.multisigPda, rentCollector, batchIndex, transactionIndex: hi - k })));
     }
-    await this.sendKeeper([sqds.instructions.batchAccountsClose({ multisigPda: this.multisigPda, rentCollector, batchIndex })]);
+    if (groups.length === 0) groups.push([]);
+    groups[groups.length - 1]!.push(sqds.instructions.batchAccountsClose({ multisigPda: this.multisigPda, rentCollector, batchIndex }));
+    for (const ixs of groups) await this.sendKeeper(ixs);
     db.deleteMeta(batchMetaKey(epochId));
   }
 

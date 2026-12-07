@@ -73,6 +73,12 @@ describe('saved claim', () => {
     clearXmoney(good.wallet)
     expect(loadXmoney(good.wallet)).toBeNull()
   })
+  test('the handle can be re-saved before the listing (the page offers it until the first Base hash exists)', () => {
+    saveXmoney(good)
+    const changed = { ...good, handle: normalizeHandle('@New_Payee') }
+    saveXmoney(changed)
+    expect(loadXmoney(good.wallet)?.handle).toBe('New_Payee')
+  })
   test('another wallet, a bad shape or a non-hex hash loads nothing', () => {
     saveXmoney(good)
     expect(loadXmoney('other')).toBeNull()

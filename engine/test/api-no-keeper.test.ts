@@ -18,7 +18,7 @@ import { buildLaunchTx, confirmLaunch } from "../src/dbc/launch";
 import { VersionedTransaction } from "@solana/web3.js";
 
 const SRC = resolve(import.meta.dir, "../src");
-const KEEPER_SIDE = ["keeper.ts", "dbc/setup.ts", "dbc/claim.ts", "dbc/claimers.ts", "dbc/squads.ts", "epoch/engine.ts", "epoch/solanaPayout.ts", "swap/simulated.ts"];
+const KEEPER_SIDE = ["keeper.ts", "dbc/setup.ts", "dbc/claim.ts", "dbc/claimers.ts", "dbc/squads.ts", "dbc/lutCreate.ts", "epoch/engine.ts", "epoch/solanaPayout.ts", "swap/simulated.ts"];
 
 function resolveImport(from: string, spec: string): string | null {
   const base = resolve(dirname(from), spec);

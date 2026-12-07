@@ -147,13 +147,13 @@
   .pin svg { fill: none; stroke: currentColor; stroke-width: 1.4; }
   .pin[aria-pressed='true'] { color: var(--ink); }
   .pin[aria-pressed='true'] svg rect:last-child { fill: var(--ink); }
-  @media (hover: hover) { .pin:hover { color: var(--ink); } }
+  @media (hover: hover) { .pin:hover { color: var(--ink); transform: translateY(-1px); } }
   .agg { font-size: var(--t-11); color: var(--ink-2); white-space: nowrap; }
   .viz { flex-direction: column; align-items: flex-end; gap: 2px; }
   .c-coin { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
   .star { border: 0; background: none; font: inherit; font-size: var(--t-14); line-height: 1; color: var(--ink-3); cursor: pointer; padding: 4px; margin: -4px 0; border-radius: var(--r-xs); }
   .star[aria-pressed='true'] { color: var(--pink); }
-  @media (hover: hover) { .star:hover { color: var(--ink); } }
+  @media (hover: hover) { .star:hover { color: var(--ink); transform: translateY(-1px); } }
   .who { display: flex; align-items: center; gap: var(--s-2); min-width: 0; text-decoration: none; color: inherit; }
   @media (hover: hover) { .who:hover .nm { text-decoration: underline; } }
   .names { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; overflow: hidden; }

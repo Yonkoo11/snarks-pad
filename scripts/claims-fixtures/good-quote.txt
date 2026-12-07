@@ -1,0 +1,3 @@
+Our partner @SnarksPad is now live with shielded ZEC payments from Noir.
+
+Pay on snarks.fun straight from your Noir wallet, with one approval.

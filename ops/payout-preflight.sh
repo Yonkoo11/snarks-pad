@@ -24,7 +24,7 @@ echo "== payout preflight: $INSTANCE ($NET), $(date -u +%FT%TZ) =="
 
 # 1. The signing tool (shared by both instances) and the chain it must sign for.
 TIP="$(curl -s --max-time 15 https://api.blockchair.com/zcash/stats | jq -r '.data.best_block_height // empty' 2>/dev/null)"
-R="$(ssh -o BatchMode=yes -o ConnectTimeout=20 "$SNARKS_HOST" '
+R="$(ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$SNARKS_HOST" '
   B=/opt/snarks/bin/zcash-devtool
   SUM=$(sha256sum "$B" | cut -d" " -f1); PIN=$(cut -d" " -f1 "$B.sha256" 2>/dev/null)
   PROTO=$(strings "$B" | grep -o "zcash_protocol-[0-9][0-9.]*" | sort -V | tail -1 | sed "s/zcash_protocol-//")
@@ -43,7 +43,7 @@ if [ "$NET" = mainnet ]; then
 fi
 
 # 2. Everything that lives on the server: API view, ledger, pause file, services, health log.
-S="$(ssh -o BatchMode=yes -o ConnectTimeout=20 "$SNARKS_HOST" "
+S="$(ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$SNARKS_HOST" "
   set -o pipefail
   T=\$(curl -s --max-time 10 http://127.0.0.1:$PORT/api/treasury)
   echo \"treasury=\$(jq -c '{paused,epochsNeedingAttention,owedZats,covered,zcashNetwork,nextEpochAt}' <<<\"\$T\" 2>/dev/null || echo unreachable)\"

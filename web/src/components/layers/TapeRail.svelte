@@ -44,7 +44,8 @@
 
 {#if last}
   <button class="ticker" type="button" onclick={() => layers.open({ kind: 'tape', key: 'tape', title: 'Live tape' })} aria-label="Open the live tape">
-    <span class="side caps {last.side}">{last.side}</span> <span class="mono">${last.symbol}</span> <span class="mono">{zec(last.amountZec)} ZEC</span> <span class="muted">{ago(last.at, now)}</span>
+    <!-- the last trade anywhere on the pad, so it is named as such: on another coin's page a bare "$SNARKS" reads as that coin's own trade -->
+    <span class="muted">Last on the pad</span> <span class="side caps {last.side}">{last.side}</span> <span class="mono">${last.symbol}</span> <span class="mono">{zec(last.amountZec)} ZEC</span> <span class="muted">{ago(last.at, now)}</span>
     <span class="more" aria-hidden="true">Tape &rsaquo;</span>
   </button>
 {/if}
@@ -55,7 +56,7 @@
     position: fixed; z-index: 29; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-4);
     border: 0; border-top: 1.5px solid var(--line); background: var(--paper-2); color: inherit; font: inherit; font-size: var(--t-12); cursor: pointer; text-align: left;
   }
-  .ticker .side { font-weight: 700; font-size: var(--t-11); letter-spacing: .06em; }
+  .ticker .side { font-weight: 700; font-size: var(--t-12); letter-spacing: .06em; }
   .ticker .side.sell { color: var(--ink-3); }
   .more { margin-left: auto; font-weight: 700; }
   @media (max-width: 1359px) { :global(body[data-ticker='on']) :global(#app) { margin-bottom: 40px; } }
@@ -68,7 +69,7 @@
     }
     .rail header { display: flex; align-items: center; justify-content: space-between; padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); }
     .fold { border: 0; background: none; font-size: 22px; line-height: 1; width: 44px; height: 44px; margin: -8px 0; color: var(--ink-2); cursor: pointer; border-radius: var(--r-sm); }
-    @media (hover: hover) { .fold:hover { background: var(--hover); color: var(--ink); } }
+    @media (hover: hover) { .fold:hover { background: var(--hover); color: var(--ink); transform: translateY(-1px); } }
     .body { min-height: 0; }
     .foot { margin: 0; padding: var(--s-3) var(--s-4); font-size: var(--t-11); border-top: 1px solid var(--line); }
     .tab {

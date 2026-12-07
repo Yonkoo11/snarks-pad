@@ -63,17 +63,31 @@ export interface MigrationLook {
 const chainLook: MigrationLook = { stage: readCurveStage, record: (coin) => recordMigration(coin, feeClaimerAddressOf(coin)) };
 
 /**
+ * A curve seen open is not looked at again for this long. The sweep used to read every unmigrated coin's pool every minute (41 coins, about 2,450 calls an
+ * hour, 90% of the API's chain reads on 2026-11-18 against a 1,000,000-credit month). A full curve ("complete") and a coin whose read failed are still looked at every
+ * minute; a migration by anyone shows up on the site at most this much later.
+ */
+export const OPEN_CURVE_RECHECK_MS = 10 * 60_000;
+const openUntil = new Map<string, number>();
+/** For tests: forget which curves were seen open. */
+export function forgetOpenCurves(): void { openUntil.clear(); }
+
+/**
  * Records every launched coin whose curve the chain shows migrated but whose row still has no DAMM pool: migration is permissionless and anyone's
  * graduation (a trader's terminal, Meteora's own cranks) is otherwise seen only at the keeper's next epoch. Written 2026-10-12 after the first mainnet coin
  * graduated hours before the epoch and the site kept showing its curve price. Returns the symbols recorded. A chain outage ends the round; any other failure
  * on one coin is logged and the next coin is looked at. A full curve not yet migrated is left to the keeper, which holds the key that pays for it.
  */
-export async function reconcileMigrations(look: MigrationLook = chainLook): Promise<string[]> {
+export async function reconcileMigrations(look: MigrationLook = chainLook, nowMs: number = Date.now()): Promise<string[]> {
   const recorded: string[] = [];
   for (const coin of db.listCoins()) {
     if (coin.status !== "launched" || !coin.poolId || coin.dammPool) continue;
+    if (nowMs < (openUntil.get(coin.poolId) ?? 0)) continue; // looked at as open a moment ago: not again yet
     try {
-      if ((await look.stage(coin.poolId)) !== "migrated") continue;
+      const stage = await look.stage(coin.poolId);
+      if (stage === "open") openUntil.set(coin.poolId, nowMs + OPEN_CURVE_RECHECK_MS);
+      else openUntil.delete(coin.poolId);
+      if (stage !== "migrated") continue;
       await look.record(coin);
       recorded.push(coin.symbol);
     } catch (err) {

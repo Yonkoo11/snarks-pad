@@ -191,7 +191,7 @@
           <p class="label">In the pot for the next round</p>
           <p class="pot-line"><span class="mono pot-big">{padPot ? `${zec(padPot.accruedZats)} ZEC` : '–'}</span>{#if padPot && usdOfZats(padPot.accruedZats, zecUsd.rate)}<span class="pot-usd">{usdOfZats(padPot.accruedZats, zecUsd.rate)}</span>{/if}</p>
           <FillBar fromIso={treasury?.lastEpochAt ?? null} toIso={treasury?.nextEpochAt ?? null} {now} />
-          <p class="pot-clock">{#if treasury}<NextPayout at={treasury.nextEpochAt} {now} everyMs={treasury.cadence?.roundEveryMs ?? null} />{:else}<span class="mono">–</span>{/if}</p>
+          <p class="pot-clock">{#if treasury}<NextPayout at={treasury.nextEpochAt} lastAt={treasury.lastEpochAt} {now} everyMs={treasury.cadence?.roundEveryMs ?? null} />{:else}<span class="mono">–</span>{/if}</p>
           {#if treasury?.nextEpochAt}
             <!-- the countdown as a magnet you can take: a real .ics from the engine's own timestamp -->
             <button class="btn ghost cal" type="button" onclick={() => downloadPayoutIcs(treasury!.nextEpochAt!)}>Pin the payout to my calendar</button>
@@ -238,7 +238,7 @@
   <section class="wrap" aria-label="Your coins on this pad">
     <a class="bagline panel" href="/me?tab=holdings">
       <span>You hold <span class="mono">{bag.length}</span> pad {bag.length === 1 ? 'coin' : 'coins'} with this wallet.</span>
-      {#if treasury}<span class="muted">Next payout <NextPayout at={treasury.nextEpochAt} now={now} everyMs={treasury.cadence?.roundEveryMs ?? null} bare /></span>{/if}
+      {#if treasury}<span class="muted">Next payout <NextPayout at={treasury.nextEpochAt} lastAt={treasury.lastEpochAt} now={now} everyMs={treasury.cadence?.roundEveryMs ?? null} bare /></span>{/if}
       <span class="r-go">Your coins and rewards</span>
     </a>
   </section>

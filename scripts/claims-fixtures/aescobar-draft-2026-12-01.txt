@@ -1,0 +1,3 @@
+Snarks allow you to launch a fungible assets directly with your $ZEC, fungible assets tradable on Solana.
+
+You don't need Solana wallet to trade on SnarkPad
