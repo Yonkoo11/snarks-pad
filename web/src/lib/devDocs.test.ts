@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { ENDPOINTS } from './devDocs'
 
-const dir = new URL('../../../design/measure/dev-api/', import.meta.url)
+const dir = new URL('../../test/fixtures/dev-api/', import.meta.url)
 const fixture = (id: string) => JSON.parse(readFileSync(new URL(`${id.replace('-', '_')}.json`, dir), 'utf8'))
 const at = (v: any, path: string) => path ? path.split('.').reduce((a, k) => a?.[k], v) : v
 

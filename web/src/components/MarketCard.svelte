@@ -33,6 +33,8 @@
     {/if}
     <p class="muted small"><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">{market.attribution}</a></p>
   </section>
+{:else if market}
+  <p class="muted">CoinGecko has not indexed a pool for this coin yet. {market.attribution}</p>
 {/if}
 
 <style>

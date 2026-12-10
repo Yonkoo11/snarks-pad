@@ -44,6 +44,8 @@ export class MarketUnavailable extends Error {}
 /** One page of pools for the mint (CoinGecko sorts by liquidity; the first page is the 20 deepest). */
 export async function fetchPools(mint: string, key: string, fetchFn: Fetch): Promise<RawPool[]> {
   const r = await fetchFn(`${BASE}/onchain/networks/solana/tokens/${mint}/pools?page=1`, { headers: { "x-cg-pro-api-key": key, accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  // 404 is CoinGecko saying it indexes no pool for this mint (checked 2026-12-10: the same 7 curve-stage coins answer 404 at GeckoTerminal, SNARKS answers 200). That is a real answer, not an outage.
+  if (r.status === 404) return [];
   if (!r.ok) throw new MarketUnavailable(`coingecko answered ${r.status}`);
   const body = (await r.json()) as { data?: unknown };
   if (!Array.isArray(body.data)) throw new MarketUnavailable("coingecko answer has no pool list");

@@ -1,0 +1,26 @@
+# SNARKS pad
+
+> A coin launchpad on Solana (Meteora). Holders are paid their share of trading fees as native ZEC, to a shielded Zcash address if they opt in. Everything below is a keyless, read-only GET.
+
+Base: https://snarks.fun/api
+
+## Read the pad
+- [Coins](https://snarks.fun/api/coins): every listed coin with price, volume, holders, fee split and rewards paid.
+- [Payout rounds](https://snarks.fun/api/epochs): every round with the transaction ids that prove it.
+- [Payouts ledger](https://snarks.fun/api/treasury): what is held and what is owed.
+- [Fee tiers](https://snarks.fun/api/tiers) and [Stats](https://snarks.fun/api/stats).
+
+## Market data (CoinGecko API)
+- /coins/{mint}/market: pools, price and volume from CoinGecko onchain data, next to the pad's own chain read of the price. Cached 5 minutes. Credit: "Powered by Coingecko API".
+- /ticker-check?symbol=SNARKS: whether a ticker already exists on CoinGecko.
+
+## Safety
+- /coins/{mint}/checks: the pad's own chain checks (mint and freeze authority, creator share, top-ten share, fee config).
+- /coins/{mint}/truechart: a second reading from TrueChart (truechartdex.com). Where the two disagree, trust neither until you have looked.
+
+## Honest limits
+- The CoinGecko routes answer 503 when CoinGecko is unavailable; the pad's own checks still work.
+- Payout transactions on Solana are public. Shielded delivery hides the Zcash side only for holders who opt in.
+
+Reference with example answers: https://snarks.fun/developers
+Source: https://github.com/Yonkoo11/snarks-pad

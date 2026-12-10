@@ -81,6 +81,18 @@ describe("marketOf", () => {
   });
 });
 
+describe("a coin CoinGecko does not index", () => {
+  beforeEach(() => clearMarketCache());
+  test("404 is an answer with no pools, not an outage", async () => {
+    const v = await marketOf(MINT, PAD, null, { key: "k", fetchFn: async () => ({ ok: false, status: 404, json: async () => ({ errors: [{ status: "404" }] }) }) });
+    expect(v.pad).toBeNull();
+    expect(v.others).toEqual([]);
+  });
+  test("a 500 is still an outage", async () => {
+    await expect(marketOf(MINT, PAD, null, { key: "k", fetchFn: async () => ({ ok: false, status: 500, json: async () => ({}) }) })).rejects.toBeInstanceOf(MarketUnavailable);
+  });
+});
+
 describe("call budget", () => {
   beforeEach(() => clearMarketCache());
   test("the pad never makes more than 250 CoinGecko calls in an hour, then the card hides until the hour passes", async () => {

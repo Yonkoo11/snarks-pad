@@ -112,4 +112,41 @@ export const ENDPOINTS: readonly Endpoint[] = [
     ],
     example: '{\n  "epochs": [{\n    "id": "epoch-1794854243222",\n    "at": "2026-11-16T18:37:23.222Z",\n    "claimedZats": "0",\n    "solanaPayouts": {\n      "count": 22,\n      "totalZats": "4824098",\n      "sigs": ["cy5Q327XjjLxvTtZiqnCsphj9pm7RZPZgyfPtHKLQ6PGy5GCQuZV..."]\n    },\n    "shielded": { "count": 0, "totalZats": "0", "zcashTxids": [] },\n    "status": "ok",\n    "snapshot": { "sha256": "fa36d72b...", "url": "/api/epochs/epoch-1794854243222/snapshot" }\n  }]\n}',
   },
+  {
+    id: 'market', path: '/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ/market', rows: '', title: 'Market check',
+    about: 'Where a coin trades and how much, from CoinGecko\'s onchain pool data, next to the pad\'s own chain read of the price. Replace the mint to read another coin. Cached for 5 minutes. A coin CoinGecko has not indexed gives pad null and no others; 503 means CoinGecko itself could not be reached.',
+    fields: [
+      ['asOf', 'ISO time', 'When this answer was built.'],
+      ['attribution', 'string', 'The credit CoinGecko asks for. Show it if you reuse the data.'],
+      ['pad', 'object | null', 'The coin\'s own pool: address, dex, name, priceUsd, liquidityUsd, volume24hUsd, trades24h, traders24h, plus priceZats (CoinGecko dollar price in zats), ownPriceZats (the pad\'s chain read) and ownGapBps (how far the two differ, in basis points).'],
+      ['others', 'array', 'Other pools that trade the same mint, each with the same fields and gapBps against the pad\'s pool. A large gap means a thin pool, not a better price.'],
+      ['emptyPools', 'number', 'How many other pools hold under a few dollars and are left out of the list.'],
+    ],
+    example: '{\n  "asOf": "2026-12-10T18:05:37.474Z",\n  "attribution": "Powered by Coingecko API",\n  "pad": {\n    "address": "DTTjGdeW1GFK3cvMngcHhUPimUoHbDospeb9MW7FMKki",\n    "dex": "meteora-damm-v2",\n    "name": "SNARKS / ZEC",\n    "priceUsd": 1.417672135e-05,\n    "liquidityUsd": 9734.8215,\n    "volume24hUsd": 957.0882047178,\n    "trades24h": 20,\n    "traders24h": 14,\n    "gapBps": 0,\n    "priceZats": 1.8755610779481395,\n    "ownPriceZats": 1.78970640715,\n    "ownGapBps": 480\n  },\n  "others": [\n    {\n      "address": "AqxBjoB9gjgyVq2D9d3fjkf5NMe1hj7vCb11ekmwmY4f",\n      "dex": "hadron",\n      "name": "SNARKS / SOL",\n      "priceUsd": 0.0001816370034,\n      "liquidityUsd": 667.0924,\n      "volume24hUsd": 0,\n      "trades24h": 0,\n      "traders24h": null,\n      "gapBps": 118123\n    }\n  ],\n  "emptyPools": 7\n}',
+  },
+  {
+    id: 'truechart', path: '/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ/truechart', rows: '', title: 'Second opinion',
+    about: 'A second reading of the same coin by TrueChart (truechartdex.com): authorities, holder spread, same-funder clusters and the price a 0.5 SOL buy would move. Shown on the coin page next to the pad\'s own checks. 503 when TrueChart is unavailable.',
+    fields: [
+      ['asOf', 'ISO time', 'When this answer was built.'],
+      ['verdict', 'string', 'TrueChart\'s one-line verdict, for example "No flags".'], ['why', 'string', 'The reason when it flags something, otherwise empty.'],
+      ['mintAuthoritySet', 'boolean', 'true if someone can still mint more of the coin.'], ['freezeAuthoritySet', 'boolean', 'true if someone can still freeze holders.'],
+      ['top1Pct', 'number', 'Share held by the biggest holder, in percent.'], ['top10Pct', 'number', 'Share held by the ten biggest holders, in percent.'],
+      ['holders', 'number | null', 'Holders counted from the chain.'], ['holdersTruncated', 'boolean', 'true when the holder list was cut short.'],
+      ['clusters', 'number', 'Groups of wallets funded from the same source.'],
+      ['buyImpact', 'object | null', 'sol and pct: how far a buy of that many SOL would move the price.'],
+      ['holdersCoinGecko', 'number | null', 'The holder count CoinGecko reports, for comparison.'],
+      ['url', 'string', 'The TrueChart page for this coin.'],
+    ],
+    example: '{\n  "asOf": "2026-12-10T18:05:41.327Z",\n  "verdict": "No flags",\n  "why": "",\n  "mintAuthoritySet": false,\n  "freezeAuthoritySet": false,\n  "top1Pct": 3.49,\n  "top10Pct": 28.17,\n  "holders": 512,\n  "holdersTruncated": false,\n  "clusters": 0,\n  "buyImpact": {\n    "sol": 0.5,\n    "pct": 1.12\n  },\n  "holdersCoinGecko": 516,\n  "url": "https://truechartdex.com/coin/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ"\n}',
+  },
+  {
+    id: 'ticker-check', path: '/ticker-check?symbol=SNARKS', rows: '', title: 'Ticker check',
+    about: 'Does a ticker already exist on CoinGecko? The launch form calls this before you pick a symbol, so buyers are not left mixing two coins up. 400 for a symbol of the wrong shape, 503 when CoinGecko is unavailable.',
+    fields: [
+      ['asOf', 'ISO time', 'When this answer was built.'], ['symbol', 'string', 'The symbol that was checked.'],
+      ['matches', 'array', 'Listed coins with that exact symbol: id, name, symbol, rank and the CoinGecko url. Empty means free.'],
+    ],
+    example: '{\n  "asOf": "2026-12-10T18:05:42.351Z",\n  "symbol": "SNARKS",\n  "matches": [\n    {\n      "id": "snarks-launchpad",\n      "name": "SNARKS Launchpad",\n      "symbol": "SNARKS",\n      "rank": 9271,\n      "url": "https://www.coingecko.com/en/coins/snarks-launchpad"\n    }\n  ]\n}',
+  },
 ]
