@@ -166,6 +166,47 @@ cd ../engine && bun test test/pmamm-gas-policy.test.ts    # 14 pass, 0 fail
 
 The panel code is `web/src/components/HedgePanel.svelte` and `PredictPanel.svelte`; the helper that sends one-time devnet gas and practice dollars and proxies the RPC (key stays server-side) is `engine/scripts/pmamm-gas-relay.ts`, installed by `ops/pmamm-relay-install.sh`.
 
+## Market check and Second opinion (Long Tail, CoinGecko API x Superteam, 2026-12)
+
+Every coin page on https://snarks.fun now has two cards built on the CoinGecko API, plus dollar columns on the payout CSV.
+
+- **Market check.** CoinGecko's on-chain read of the coin's pools next to the price this pad reads from the chain, how far they differ, and every look-alike pool that trades the same mint, each with its gap from the real pool. A Meteora coin changes pool address at graduation, so look-alikes are the real way a buyer ends up in the wrong pool.
+- **Who bought first.** How many wallets bought in the first 2 and 60 seconds, and what share of the first minute they took, from the pad's own trade log.
+- **Second opinion.** [TrueChart](https://truechartdex.com) checks the same mint: mint and freeze authority, top holders, price impact of a 0.5 SOL buy, clusters. TrueChart also reads CoinGecko, so the card shows the holder count from the chain and from CoinGecko side by side.
+- **Ticker warning on the launch form.** Typing a ticker CoinGecko already lists shows the coin and a link. A warning only; it never blocks a launch and says nothing if the check fails.
+- **Payout CSV in dollars.** Each round's ZEC amounts priced with CoinGecko's ZEC history for that hour.
+
+How the CoinGecko API is used: pro API (`pro-api.coingecko.com`, header `x-cg-pro-api-key`), the on-chain pools endpoint for Solana (pool list, price, liquidity, 24h volume, trades, traders), `/search` for the launch form's ticker warning, and ZEC price history for the CSV. Code: `engine/src/market/coingecko.ts`. Credit shown on the card: "Powered by Coingecko API", linked to coingecko.com/en/api. The key is shared with TrueChart (500k calls a month), so the pad caches each coin for 5 minutes and stops at 250 calls an hour (`COINGECKO_MAX_PER_HOUR`).
+
+How Solana is used: coins launch on Meteora's Dynamic Bonding Curve and graduate to DAMM v2; fees are claimed to a Squads vault; the Market check reads the DAMM v2 pool CoinGecko lists and compares it with the pool address the pad stores.
+
+Config (names only, values stay on the server): `COINGECKO_API_KEY`, optional `COINGECKO_MAX_PER_HOUR` (default 250), optional `TRUECHART_URL` (default https://truechartdex.com).
+
+Built on 2026-12-10 (`git log --since='2026-12-10 00:00'`) on top of the pad, which predates the hackathon: launch, payouts and shielded delivery were already live.
+
+![Market check on a coin page, 1440 px, light](assets/readme/market-check-1440-light.png)
+![Market check on a coin page, 390 px, dark](assets/readme/market-check-390-dark.png)
+
+Verify it yourself (outputs from runs on 2026-12-10):
+
+```bash
+curl -s https://snarks.fun/api/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ/market | head -c 300
+# {"asOf":"2026-12-10T15:34:31.316Z","attribution":"Powered by Coingecko API","pad":{"address":"DTTjGdeW1GFK3cvMngcHhUPimUoHbDospeb9MW7FMKki","dex":"meteora-damm-v2", ...
+curl -s https://snarks.fun/api/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ/truechart | head -c 120
+# {"asOf":"2026-12-10T15:34:34.532Z","verdict":"No flags","why":"","mintAuthoritySet":false,"freezeAuthoritySet":false, ...
+cd engine && bun test test/market-*.test.ts test/epochs-csv.test.ts test/api-ticker-route.test.ts
+# 73 pass, 0 fail (8 files)
+```
+
+| Claim | Status |
+| --- | --- |
+| Live on mainnet | Yes, snarks.fun, 2026-12-10; 60 simultaneous requests for one coin all returned 200 |
+| CoinGecko covers every coin | No: 7 of 42 coins return "market data unavailable" (cause not confirmed, probably no indexed pool); the card hides |
+| Second opinion on every coin | No: it needs TrueChart's server; a failure hides the card and pauses 60 s. The devnet site never shows it |
+| Price gap | Moves with the pool (-1.3% and -4.5% on the same coin the same day); read it live, not from this file |
+| Bundling | 4 of the 35 coins with a first-trade record had 2 or more buyers in the first 2 s, all small test coins; the two graduated coins had none |
+| Call budget | 250 an hour, 5 minute cache, tested; real monthly use not yet measured |
+
 ## Architecture
 
 ```mermaid

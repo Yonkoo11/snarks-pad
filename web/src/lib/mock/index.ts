@@ -8,7 +8,7 @@ import type { Api } from '../api'
 import { ApiError, optinMessage, optoutMessage, receiptMessage, shieldedViewMessage } from '../contract'
 import { filterCoins, sortCoins } from '../coins'
 import { MAX_UPLOAD_BYTES, problemWith } from '../upload'
-import type { Checks, Coin, CoinRewards, CreatorFees, Epoch, FeedTrade, Fixed, HolderRow, Holders, LaunchWindow, MemoCheck, OptinStatus, PadPot, Pot, PricePoint, Quote, Rewards, Stats, Tier, TierWindow, Trade, UploadedImage, WalletCoin, WalletProfile } from '../types'
+import type { Checks, EarlyBuyers, Market, TrueChart, Coin, CoinRewards, CreatorFees, Epoch, FeedTrade, Fixed, HolderRow, Holders, LaunchWindow, MemoCheck, OptinStatus, PadPot, Pot, PricePoint, Quote, Rewards, Stats, Tier, TierWindow, Trade, UploadedImage, WalletCoin, WalletProfile } from '../types'
 
 const enc = new TextEncoder()
 const h = (s: string) => nacl.hash(enc.encode(s)) // 64 bytes, deterministic
@@ -617,6 +617,18 @@ export const mock: Api = {
     const pots = allCoins().map(potOf)
     const sum = (k: 'accruedZats' | 'holdersZats' | 'teamZats') => String(pots.reduce((a, p) => a + BigInt(p[k]), 0n))
     return { accruedZats: sum('accruedZats'), holdersZats: sum('holdersZats'), teamZats: sum('teamZats'), coins: pots.length, unread: 0, nextPayoutAt: pots[0]?.nextPayoutAt ?? null, asOf: new Date(NOW - 5_000).toISOString() }
+  },
+  async earlyBuyers(mint): Promise<EarlyBuyers | null> {
+    await wait(); findCoin(mint); return null
+  },
+  async market(mint): Promise<Market> {
+    await wait(); findCoin(mint); throw new ApiError(503, 'market_data_unavailable') // the mock has no CoinGecko: the page must hide the card
+  },
+  async trueChart(mint): Promise<TrueChart> {
+    await wait(); findCoin(mint); throw new ApiError(503, 'truechart_unavailable') // the mock has no TrueChart: the page must hide the card
+  },
+  async tickerCheck(symbol) {
+    await wait(); return { asOf: new Date().toISOString(), symbol, matches: symbol === 'SNARKS' ? [{ id: 'snarks-launchpad', name: 'SNARKS Launchpad', symbol: 'SNARKS', rank: 9130, url: 'https://www.coingecko.com/en/coins/snarks-launchpad' }] : [] }
   },
   async checks(mint): Promise<Checks> {
     await wait(); if (v25()) gone(); findCoin(mint)

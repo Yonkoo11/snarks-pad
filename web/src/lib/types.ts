@@ -142,6 +142,27 @@ export interface PadPot {
 export interface SafetyCheck { id: string; label: string; status: 'pass' | 'fail'; detail: string }
 export interface Checks { mint: string; allPass: boolean; checks: SafetyCheck[]; notes: string[]; limits: string[] }
 
+/** GET /coins/:mint/market: an independent read of the coin's pools from CoinGecko's on-chain API (engine/src/market/coingecko.ts). Absent (503) when the engine has no key or CoinGecko is down. */
+export interface MarketPool { address: string; dex: string; name: string; priceUsd: number | null; liquidityUsd: number; volume24hUsd: number; trades24h: number; traders24h: number | null; gapBps: number | null }
+/** GET /coins/:mint/truechart: facts TrueChart (truechartdex.com) read from the chain for this coin (engine/src/market/truechart.ts). 503 when TrueChart is down. */
+export interface TrueChart {
+  asOf: string; verdict: 'Risky' | 'Thin' | 'No flags' | 'Unverified'; why: string
+  mintAuthoritySet: boolean | null; freezeAuthoritySet: boolean | null
+  top1Pct: number | null; top10Pct: number | null; holders: number | null; holdersTruncated: boolean
+  clusters: number; buyImpact: { sol: number; pct: number } | null; holdersCoinGecko: number | null; url: string
+}
+export interface Market {
+  asOf: string; attribution: string
+  pad: (MarketPool & { priceZats: number | null; ownPriceZats: number | null; ownGapBps: number | null }) | null
+  others: MarketPool[]; emptyPools: number
+}
+
+/** GET /ticker-check?symbol=: coins CoinGecko already lists under this exact ticker (up to 3). */
+export interface TickerCheck { asOf: string; symbol: string; matches: { id: string; name: string; symbol: string; rank: number | null; url: string }[] }
+
+/** GET /coins/:mint/early-buyers: who other than the creator bought in the first 2 seconds after the coin's first trade (null when it has no trades). */
+export interface EarlyBuyers { firstTradeAt: string; buyers2s: number; firstMinuteShareBps: number | null; buyers60s: number }
+
 /** GET /coins/:mint/fixed: what nobody can change about this coin, each value with the account it was read from (`source`; null = one of the engine's own settings). */
 export interface Fixed {
   mint: string

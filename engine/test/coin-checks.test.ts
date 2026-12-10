@@ -6,7 +6,7 @@ import { type PoolConfig } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import BN from "bn.js";
 import { config } from "../src/config";
 import { buildConfigParams } from "../src/dbc/config";
-import { buildChecks, type CoinFacts } from "../src/checks/coinChecks";
+import { buildChecks, vaultsToSkip, type CoinFacts } from "../src/checks/coinChecks";
 
 
 const { dbc } = config.solana;
@@ -47,6 +47,24 @@ const good = (): CoinFacts => ({
   topHolders: Array.from({ length: 10 }, () => SUPPLY / 100n),
 });
 const statusOf = (f: CoinFacts) => Object.fromEntries(buildChecks(f, DBC).checks.map((c) => [c.id, c.status]));
+
+describe("vaultsToSkip", () => {
+  test("the graduated pool's real vault is skipped along with the curve and derived vaults, and nothing else", () => {
+    const v = vaultsToSkip("curve", ["derivedA", "derivedB"], "realDamm");
+    expect([...v].sort()).toEqual(["curve", "derivedA", "derivedB", "realDamm"]);
+  });
+  test("with no known pool nothing extra is skipped (the verify-coin command, an un-graduated coin)", () => {
+    expect([...vaultsToSkip("curve", [], null)]).toEqual(["curve"]);
+    expect(vaultsToSkip(null, [], null).size).toBe(0);
+  });
+  test("SNARKS shape: 34.9% in the real pool vault plus ten 2-3.5% wallets is a PASS only when that vault is skipped", () => {
+    const supply = 1_000_000n; const accts = [349_000n, 35_000n, 31_000n, 31_000n, 30_000n, 26_000n, 26_000n, 24_000n, 24_000n, 23_000n, 20_000n];
+    const names = ["realDamm", ...accts.slice(1).map((_, i) => `w${i}`)];
+    const top = (skip: Set<string>) => accts.filter((_, i) => !skip.has(names[i]!)).slice(0, 10).reduce((a, b) => a + b, 0n) * 100n / supply;
+    expect(top(vaultsToSkip("curve", ["wrongDerived"], null))).toBeGreaterThan(50n);
+    expect(top(vaultsToSkip("curve", ["wrongDerived"], "realDamm"))).toBeLessThan(50n);
+  });
+});
 
 describe("coin checks", () => {
   test("a coin set up the reviewed way passes all six", () => {

@@ -1,10 +1,9 @@
 // One client for the engine API docs/API.md v2.9. VITE_API=real talks to the engine;
 // anything else uses the in-browser mock, which implements the same contract.
 import type {
-  Checks, Coin, CoinDetail, CreatorFees, Epoch, FeedTrade, Fixed, Holders, LaunchInput, MemoCheck, OptinError, OptinStatus, PadMode, PadPot, Pot, PricePoint, Quote, Rewards, Stats,
+  Checks, Coin, CoinDetail, EarlyBuyers, Market, TrueChart, CreatorFees, Epoch, FeedTrade, Fixed, Holders, LaunchInput, MemoCheck, OptinError, OptinStatus, PadMode, PadPot, Pot, PricePoint, Quote, Rewards, Stats,
   Tier, Treasury, TradeQuote, UploadedImage, WalletProfile,
-  IndexCoin,
-} from './types'
+  IndexCoin,TickerCheck } from './types'
 import type { CoinQuery } from './coins'
 import type { OnrampInfo, OnrampQuote, OnrampSolQuote, OnrampSolStatus, OnrampStatus } from './onramp'
 import type { OfframpInfo, OfframpQuote, OfframpStatus } from './offramp'
@@ -159,6 +158,13 @@ export interface Api {
   fixed(mint: string): Promise<Fixed>
   // The six safety checks, read from the chain by the engine. An older engine answers 404 not_found.
   checks(mint: string): Promise<Checks>
+  // CoinGecko's view of the coin's pools. 503 market_data_unavailable when the engine has no key or CoinGecko is down.
+  market(mint: string): Promise<Market>
+  // TrueChart's chain-read facts about the coin. 503 truechart_unavailable when TrueChart is down.
+  trueChart(mint: string): Promise<TrueChart>
+  // Coins CoinGecko already lists under this ticker. 503 ticker_check_unavailable when the engine has no key, the hourly budget is used or CoinGecko is down: the form then says nothing.
+  tickerCheck(symbol: string): Promise<TickerCheck>
+  earlyBuyers(mint: string): Promise<EarlyBuyers | null>
   // the newest recorded trades: the board's (GET /trades) or one coin's (GET /coins/:mint/trades)
   trades(q: { limit?: number; mint?: string }): Promise<{ trades: FeedTrade[] }>
   // the SSE stream's URL (GET /events/trades, `event: trade`, data = one FeedTrade); null where there is no stream (the mock), so the caller polls
@@ -242,6 +248,10 @@ const real: Api = {
   pot: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/pot`),
   fixed: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/fixed`),
   checks: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/checks`),
+  earlyBuyers: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/early-buyers`),
+  market: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/market`),
+  trueChart: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/truechart`),
+  tickerCheck: (symbol) => http('GET', `/ticker-check?symbol=${encodeURIComponent(symbol)}`),
   trades: (q) => {
     const limit = q.limit !== undefined ? `?limit=${q.limit}` : ''
     return http('GET', q.mint ? `/coins/${encodeURIComponent(q.mint)}/trades${limit}` : `/trades${limit}`)

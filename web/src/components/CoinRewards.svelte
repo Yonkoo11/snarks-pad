@@ -5,7 +5,9 @@
   import Addr from './Addr.svelte'
   import BuySim from './BuySim.svelte'
   import HedgePanel from './HedgePanel.svelte'
-  import PredictPanel from './PredictPanel.svelte'
+  // The practice market is devnet money: only a build that names a pm-AMM RPC (the devnet instance) loads it. The mainnet build never carries it.
+  let PredictPanel: typeof import('./PredictPanel.svelte').default | null = $state(null)
+  if (import.meta.env.VITE_PMAMM_RPC) import('./PredictPanel.svelte').then(m => { PredictPanel = m.default })
 
   // The Rewards tab: the pot the pool has accrued for this coin and the holders' part of it (contract v2.6 GET /coins/:mint/pot),
   // when the next payout comes (unannounced, owner decision 2026-10-14), the last round that paid this coin's holders with its public ids, and the running total. `pot` is undefined
@@ -63,7 +65,7 @@
   </section>
   <BuySim {coin} nextAt={treasury?.nextEpochAt ?? null} {now} />
   <HedgePanel />
-  <PredictPanel />
+  {#if PredictPanel}<PredictPanel />{/if}
 </div>
 
 <style>

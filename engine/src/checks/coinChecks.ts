@@ -5,6 +5,7 @@ import { PublicKey, type Connection } from "@solana/web3.js";
 import { ExtensionType, TOKEN_2022_PROGRAM_ID, getExtensionTypes, getMint } from "@solana/spl-token";
 import { deriveDammV2PoolAddress, deriveDammV2TokenVaultAddress, feeNumeratorToBps, type DynamicBondingCurveClient, type PoolConfig } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import { feeAfterWindow, verifyConfigState } from "../dbc/config";
+import { viewCpAmm } from "../dbc/cpAmm";
 import { REVIEWED_CONFIG, acceptedCreatorPercentages, isCreatorPercentage, reviewedTier } from "../dbc/reviewed";
 
 export type CheckId = "mint_authority" | "freeze_authority" | "token_extensions" | "creator_share" | "top10_share" | "fee_config";
@@ -113,7 +114,15 @@ export function buildChecks(f: CoinFacts, dbcProgram: PublicKey): ChecksView {
 }
 
 /** Everything the checks need, read from the chain. A read that fails throws: an unreachable node is not a failed coin. */
-export async function readCoinFacts(conn: Connection, dbc: DynamicBondingCurveClient, mintStr: string): Promise<CoinFacts> {
+/** The accounts the top-ten share leaves out: the curve's base vault, the vault derived from the config, and the vault of the DAMM v2 pool the coin really graduated into (`dammVault`, when the caller knows that pool). */
+export function vaultsToSkip(baseVault: string | null, derived: string[], dammVault: string | null): Set<string> {
+  const out = new Set<string>(derived);
+  if (baseVault) out.add(baseVault);
+  if (dammVault) out.add(dammVault);
+  return out;
+}
+
+export async function readCoinFacts(conn: Connection, dbc: DynamicBondingCurveClient, mintStr: string, dammPool: string | null = null): Promise<CoinFacts> {
   const mint = new PublicKey(mintStr);
   const acct = await conn.getAccountInfo(mint, "confirmed");
   let mintInfo: CoinFacts["mintInfo"] = null;
@@ -147,11 +156,19 @@ export async function readCoinFacts(conn: Connection, dbc: DynamicBondingCurveCl
     const largest = await conn.getTokenLargestAccounts(mint, "confirmed");
     // only this coin's own Meteora vaults are left out: the bonding-curve base vault and the token vault of the DAMM v2 pool it migrates into (derived from its config; both mint orders tried).
     // Accounts owned by the shared DAMM v2 authority are NOT skipped: that authority also owns every other DAMM pool's vaults, where a creator could park supply.
-    const vaults = new Set<string>(pool ? [pool.baseVault] : []);
+    // The derived address is not the graduated pool's (SNARKS: the real pool held 34.9% and the check read 61% "fail" with it counted), so a caller that knows the real pool passes it and its own vault is read off the pool account.
+    const derived: string[] = [];
     if (pool && config) {
       const quote = new PublicKey(String(config.state.quoteMint));
-      for (const [a, b] of [[mint, quote], [quote, mint]] as [PublicKey, PublicKey][]) vaults.add(deriveDammV2TokenVaultAddress(deriveDammV2PoolAddress(new PublicKey(pool.configId), a, b), mint).toBase58());
+      for (const [a, b] of [[mint, quote], [quote, mint]] as [PublicKey, PublicKey][]) derived.push(deriveDammV2TokenVaultAddress(deriveDammV2PoolAddress(new PublicKey(pool.configId), a, b), mint).toBase58());
     }
+    let dammVault: string | null = null;
+    if (dammPool) {
+      const dp = await viewCpAmm().fetchPoolState(new PublicKey(dammPool));
+      if (dp.tokenAMint.equals(mint)) dammVault = dp.tokenAVault.toBase58();
+      else if (dp.tokenBMint.equals(mint)) dammVault = dp.tokenBVault.toBase58();
+    }
+    const vaults = vaultsToSkip(pool ? pool.baseVault : null, derived, dammVault);
     const rows: bigint[] = [];
     for (const l of largest.value) {
       if (vaults.has(l.address.toBase58())) continue;
@@ -162,6 +179,6 @@ export async function readCoinFacts(conn: Connection, dbc: DynamicBondingCurveCl
   return { mint: mintStr, mintInfo, pool, config, creatorBalance, topHolders };
 }
 
-export async function runCoinChecks(conn: Connection, dbc: DynamicBondingCurveClient, mint: string, dbcProgram: PublicKey): Promise<ChecksView> {
-  return buildChecks(await readCoinFacts(conn, dbc, mint), dbcProgram);
+export async function runCoinChecks(conn: Connection, dbc: DynamicBondingCurveClient, mint: string, dbcProgram: PublicKey, dammPool: string | null = null): Promise<ChecksView> {
+  return buildChecks(await readCoinFacts(conn, dbc, mint, dammPool), dbcProgram);
 }

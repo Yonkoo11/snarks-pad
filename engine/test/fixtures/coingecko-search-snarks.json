@@ -1,0 +1,13 @@
+{
+ "coins": [
+  {
+   "id": "snarks-launchpad",
+   "name": "SNARKS Launchpad",
+   "api_symbol": "snarks-launchpad",
+   "symbol": "SNARKS",
+   "market_cap_rank": 9130,
+   "thumb": "https://coin-images.coingecko.com/coins/images/102179848/thumb/snarks-logo.png",
+   "large": "https://coin-images.coingecko.com/coins/images/102179848/large/snarks-logo.png"
+  }
+ ]
+}

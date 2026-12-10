@@ -7,7 +7,7 @@
   import { checkCreatorWallet, SAME_WALLET } from '../lib/creatorWallet'
   import { parseCreatorPct, shareLine } from '../lib/creatorShare'
   import { readZecBalance } from '../lib/holding'
-  import type { PadMode, Tier } from '../lib/types'
+  import type { PadMode, Tier, TickerCheck } from '../lib/types'
   import { wallet, friendly } from '../lib/wallet.svelte'
   import { refusedBeforeSend, type Landing } from '../lib/send'
   import { solanaTxUrl } from '../lib/explorer'
@@ -42,6 +42,15 @@
   const lookalike = $derived.by(() => {
     const n = lookalikeKey(name), s = lookalikeKey(symbol)
     return existing.find((c) => (n && lookalikeKey(c.name) === n) || (s && lookalikeKey(c.symbol) === s)) ?? null
+  })
+  // CoinGecko's own list: a ticker it already carries is a warning only (it lists coins from everywhere, and this pad cannot block them). A failed or unavailable check says nothing.
+  let listed = $state<TickerCheck['matches']>([])
+  $effect(() => {
+    const s = symbol
+    listed = []
+    if (!/^[A-Z0-9]{2,10}$/.test(s)) return
+    const t = setTimeout(() => { api.tickerCheck(s).then((r) => { if (s === symbol) listed = r.matches }, () => {}) }, 500)
+    return () => clearTimeout(t)
   })
   let lookalikeOk = $state(false)
   $effect(() => { void lookalike; lookalikeOk = false })
@@ -277,6 +286,10 @@
         </label>
       </div>
 
+      {#if listed.length}
+        <p class="listed" role="note">CoinGecko already lists <span class="mono">${listed[0]!.symbol}</span>: {#each listed as c, i}{i ? ', ' : ''}<a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a>{/each}. Buyers may mix the two up. <a class="cg" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Powered by Coingecko API</a></p>
+      {/if}
+
       {#if lookalike}
         <div class="warn look" role="note">
           <p>A coin called <strong>{lookalike.name}</strong> (<span class="mono">${lookalike.symbol}</span>) already exists on this pad. Yours would look like it, and buyers may mix the two up.</p>
@@ -463,6 +476,8 @@
   .echo .shown { margin: 0; font-size: var(--t-14); overflow-wrap: anywhere; }
   .s-note { color: var(--ink-3); font-size: var(--t-14); padding-bottom: var(--s-4); }
   .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
+  .listed { margin: 0; font-size: var(--t-14); color: var(--ink-2, inherit); }
+  .listed a { text-decoration: underline; }
   .look { display: grid; gap: var(--s-3); }
   .look p { font-size: var(--t-16); }
   .look .confirm { color: inherit; }

@@ -6,6 +6,8 @@
 # (transient run-u<N>.service running scripts/keeper.ts as the instance user) is running beside the keeper unit, the disk is over
 # 85% full, or the server's clock is not synchronised (the launch window's fee is read off the clock: ops/timesync.sh,
 # ops/MAINNET-RUNBOOK.md G14). Needs curl, jq, sqlite3 and timedatectl.
+# PAD_MANUAL_ROUNDS=1 (an instance whose rounds are run by hand with the keeper off, mainnet since 2026-11-07) drops the three checks that a stopped keeper
+# trips on purpose: the overdue round, the keeper health log and the keeper unit. Everything else, the API unit included, is still checked.
 # Which instance: PAD_INSTANCE from that instance's engine.env (snarks, the devnet demo, when it is not set); its API
 # port is PAD_API_PORT (8787 when it is not set). The message starts with the instance name, so two instances on one
 # box cannot be mistaken for each other. Each answer is logged as a status code only, never the address or the token.
@@ -86,18 +88,21 @@ if [ -n "${t:-}" ]; then
   # A round still not done PAD_HEALTH_OVERDUE_MINUTES (default 120) after it was due: a keeper with no SOL, a chain it cannot read or a swap that does not
   # finish all look like this from outside (devnet, 2026-10-06: a dry keeper failed every claim for 21 hours and nothing alerted). Not while payouts are paused.
   due="$(jq -r '(.nextEpochAt // empty) | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601' <<<"$t" 2>/dev/null)" || due=""
-  if [ -n "$due" ] && [ "$(jq -r .paused <<<"$t")" = "false" ]; then
+  if [ "${PAD_MANUAL_ROUNDS:-0}" != 1 ] && [ -n "$due" ] && [ "$(jq -r .paused <<<"$t")" = "false" ]; then
     late=$(( $(date +%s) - due ))
     [ "$late" -lt $(( ${PAD_HEALTH_OVERDUE_MINUTES:-120} * 60 )) ] || problems+=("payout round overdue by $(( late / 3600 ))h $(( late % 3600 / 60 ))m (it was due $(jq -r .nextEpochAt <<<"$t"))")
   fi
 fi
-if [ -f "$LOG" ]; then
+if [ "${PAD_MANUAL_ROUNDS:-0}" = 1 ]; then
+  : # manual rounds (PAD_MANUAL_ROUNDS=1, mainnet since 2026-11-07): the keeper is off on purpose, so no keeper log, overdue timer or keeper unit is expected
+elif [ -f "$LOG" ]; then
   age=$(( $(date +%s) - $(stat -c %Y "$LOG") ))
   [ "$age" -lt 900 ] || problems+=("keeper health log is ${age}s old")
 else
   problems+=("no keeper health log")
 fi
-for u in "$INSTANCE-api" "$INSTANCE-keeper"; do systemctl is-active --quiet "$u" || problems+=("$u is not active"); done
+units=("$INSTANCE-api"); [ "${PAD_MANUAL_ROUNDS:-0}" = 1 ] || units+=("$INSTANCE-keeper")
+for u in "${units[@]}"; do systemctl is-active --quiet "$u" || problems+=("$u is not active"); done
 # A keeper started by hand through svc-run.sh without --name runs in a transient run-u<N>.service with the code and env of the day it was
 # started, invisible to ps from other users and never restarted by a deploy (2026-11-06: one started on Oct 16 wrote a payout round with old rules).
 for u in $(systemctl list-units --type=service --state=running --plain --no-legend 'run-u*' 2>/dev/null | awk '{print $1}'); do

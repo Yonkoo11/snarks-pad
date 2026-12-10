@@ -73,7 +73,7 @@ describe("GET /api/epochs.csv", () => {
     expect(res.headers.get("content-disposition")).toBe('attachment; filename="snarks-epochs.csv"');
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(res.headers.get("x-pad-mode")).toBeTruthy();
-    expect(text.split("\n")[0]).toBe("epochId,at,status,coinMints,claimedZats,holdersZats,teamZats,deliveryCostZats,teamNetZats,holderShortfallZats,zcashNetworkFeeZats,solanaPayoutCount,solanaPayoutZats,shieldedCount,shieldedZats,snapshotSha256,snapshotMemoSig");
+    expect(text.split("\n")[0]).toBe("epochId,at,status,coinMints,claimedZats,holdersZats,teamZats,deliveryCostZats,teamNetZats,holderShortfallZats,zcashNetworkFeeZats,solanaPayoutCount,solanaPayoutZats,shieldedCount,shieldedZats,snapshotSha256,snapshotMemoSig,zecUsdAtRound,holdersUsdAtRound,teamUsdAtRound");
     expect(text.split("\n")[0]).toBe(EPOCH_CSV_COLUMNS.join(","));
     expect(text.endsWith("\n")).toBe(true);
     expect((await handleRequest(new Request("http://pad.test/api/epochs.csv", { method: "POST", body: "x" }))).status).toBe(404);

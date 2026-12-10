@@ -48,6 +48,10 @@ import { servePublicFile } from "./publicFiles/serve";
 import { startPublicFilesSweep } from "./publicFiles/sweep";
 import { tradeHub } from "./tradeFeed";
 import { coinChecksOf } from "./checks/coinChecksRoute";
+import { earlyBuyers } from "./market/earlyBuyers";
+import { marketOf, MarketUnavailable } from "./market/coingecko";
+import { trueChartOf, TrueChartUnavailable } from "./market/truechart";
+import { tickerCheckOf, TickerCheckUnavailable } from "./market/tickerCheck";
 import { makeTtlMemo } from "./util/memo";
 import { asPriority, isChainUnavailable, settleWithin, withinDeadline } from "./rpcGuard";
 import { computeAllCoinRewards, computeCoinRewards, epochSplit, payoutRail, snapshotSummary, summarizePayouts, totalPaidToHolders, type CoinRewards } from "./epoch/publicView";
@@ -77,6 +81,9 @@ async function withSigWaitSlot<T>(fn: () => Promise<T>): Promise<T> {
 const MINT_ROUTE = /^\/api\/coins\/([^/]+)$/;
 const PRICE_ROUTE = /^\/api\/coins\/([^/]+)\/price-history$/;
 const CHECKS_ROUTE = /^\/api\/coins\/([^/]+)\/checks$/;
+const EARLY_ROUTE = /^\/api\/coins\/([^/]+)\/early-buyers$/;
+const MARKET_ROUTE = /^\/api\/coins\/([^/]+)\/market$/;
+const TRUECHART_ROUTE = /^\/api\/coins\/([^/]+)\/truechart$/;
 const TRADE_ROUTE = /^\/api\/coins\/([^/]+)\/trade-tx$/;
 const TRADE_CONFIRM_ROUTE = /^\/api\/coins\/([^/]+)\/trade-confirm$/;
 const CREATOR_FEES_ROUTE = /^\/api\/coins\/([^/]+)\/creator-fees$/;
@@ -258,8 +265,34 @@ async function handleCoins(req: Request, url: URL, ctx: RequestContext): Promise
   }
   const checksMatch = CHECKS_ROUTE.exec(url.pathname);
   if (req.method === "GET" && checksMatch) {
-    const mint = db.getCoin(launchedMint(checksMatch[1]!))!.mint;
-    return json(await withinDeadline(asPriority(() => coinChecksOf(mint)), CHAIN_ROUTE_DEADLINE_MS));
+    const coin = db.getCoin(launchedMint(checksMatch[1]!))!;
+    return json(await withinDeadline(asPriority(() => coinChecksOf(coin.mint, coin.dammPool ?? null)), CHAIN_ROUTE_DEADLINE_MS));
+  }
+  const earlyMatch = EARLY_ROUTE.exec(url.pathname);
+  if (req.method === "GET" && earlyMatch) {
+    const coin = db.getCoin(launchedMint(earlyMatch[1]!))!;
+    return json(earlyBuyers(db.listFirstTrades(coin.mint, 60_000), new Set([coin.creator, coin.creatorWallet].filter((w): w is string => !!w))));
+  }
+  const marketMatch = MARKET_ROUTE.exec(url.pathname);
+  if (req.method === "GET" && marketMatch) {
+    const coin = db.getCoin(launchedMint(marketMatch[1]!))!;
+    const own = Number(lastKnownView(coin)?.priceZec);
+    try {
+      return json(await withinDeadline(marketOf(coin.mint, coin.dammPool ?? coin.poolId ?? null, Number.isFinite(own) && own > 0 ? own : null, { key: process.env.COINGECKO_API_KEY }), CHAIN_ROUTE_DEADLINE_MS));
+    } catch (e) {
+      if (e instanceof MarketUnavailable) throw new ApiFail(503, "market_data_unavailable");
+      throw e;
+    }
+  }
+  const trueChartMatch = TRUECHART_ROUTE.exec(url.pathname);
+  if (req.method === "GET" && trueChartMatch) {
+    const coin = db.getCoin(launchedMint(trueChartMatch[1]!))!;
+    try {
+      return json(await trueChartOf(coin.mint));
+    } catch (e) {
+      if (e instanceof TrueChartUnavailable) throw new ApiFail(503, "truechart_unavailable");
+      throw e;
+    }
   }
   if (req.method === "POST" && url.pathname === "/api/coins/launch-tx") {
     const wait = launchLimiter.take(ctx.ip ?? "unknown"); // before the body is read: a call that is refused costs nothing
@@ -659,6 +692,16 @@ export async function handleRequest(req: Request, ctx: RequestContext = { ip: nu
     if (url.pathname.startsWith("/api/optin")) return await handleOptin(req, url, ctx);
     // v2.9.2: `launchpadSigner` is the pad's launch signer, the key every launch carries so terminals can attribute it (null when this instance has none).
     if (url.pathname === "/api/tiers" && req.method === "GET") { await recordPinnedConfig(); return json({ tiers: tiersView(), quoteMint: config.solana.dbc.quoteMint.toBase58(), launchpadSigner: launchpadSignerAddress() }); }
+    if (req.method === "GET" && url.pathname === "/api/ticker-check") {
+      const symbol = (url.searchParams.get("symbol") ?? "").toUpperCase();
+      if (!/^[A-Z0-9]{2,10}$/.test(symbol)) throw new ApiFail(400, "bad_symbol");
+      try {
+        return json(await withinDeadline(tickerCheckOf(symbol, { key: process.env.COINGECKO_API_KEY }), CHAIN_ROUTE_DEADLINE_MS));
+      } catch (e) {
+        if (e instanceof TickerCheckUnavailable) throw new ApiFail(503, "ticker_check_unavailable");
+        throw e;
+      }
+    }
     if (url.pathname === "/api/stats" && req.method === "GET") return json(statsView(url.searchParams.get("all") === "1"));
     if (url.pathname === "/api/faucet") return await handleFaucet(req);
     if (url.pathname === "/api/treasury" && req.method === "GET") return json(await getTreasuryView());

@@ -6,7 +6,7 @@
   import { untrack } from 'svelte'
   import { solscanTokenUrl } from '../lib/explorer'
   import { coinLink, xIntentUrl } from '../lib/share'
-  import type { Checks, CoinDetail, CreatorFees, Epoch, FeedTrade, Fixed, PadMode, Pot, Treasury } from '../lib/types'
+  import type { Checks, CoinDetail, EarlyBuyers, Market, TrueChart, CreatorFees, Epoch, FeedTrade, Fixed, PadMode, Pot, Treasury } from '../lib/types'
   import { pricePerMillion, usdOfZats, zec, short, ago, feeLabel, feeChip } from '../lib/format'
   import { sharesOfCoin } from '../lib/fees'
   import { zecUsd } from '../lib/usd.svelte'
@@ -31,6 +31,9 @@
   import WalletButton from '../components/WalletButton.svelte'
   import FeeSplit from '../components/FeeSplit.svelte'
   import SafetyCard from '../components/SafetyCard.svelte'
+  import EarlyBuyersCard from '../components/EarlyBuyersCard.svelte'
+  import TrueChartCard from '../components/TrueChartCard.svelte'
+  import MarketCard from '../components/MarketCard.svelte'
   import Addr from '../components/Addr.svelte'
   import BuyBox from '../components/BuyBox.svelte'
   import HoldersTable from '../components/HoldersTable.svelte'
@@ -125,6 +128,13 @@
     catch (e) { checks = null; checksErr = !routeAbsent(e) }
   }
   $effect(() => { loadChecks() })
+  // CoinGecko's read of the pools. Any failure (no key on the engine, CoinGecko down, an older engine) just leaves the card out: it is a cross-check, not a part of the page's facts.
+  let early = $state<EarlyBuyers | null>(null)
+  $effect(() => { early = null; api.earlyBuyers(mint).then((e) => { early = e }).catch(() => { early = null }) })
+  let tc = $state<TrueChart | null>(null)
+  $effect(() => { tc = null; api.trueChart(mint).then((t) => { tc = t }).catch(() => { tc = null }) })
+  let market = $state<Market | null>(null)
+  $effect(() => { market = null; api.market(mint).then((m) => { market = m }).catch(() => { market = null }) })
   // ---- your cut: the connected wallet's share of this pot, estimated from its real balance (read in the
   // browser, like the profile's Holdings tab) against the eligible supply (total minus the pool vaults,
   // which are never paid). The payout itself follows the least held at the round's random checks, so the
@@ -579,6 +589,9 @@
       <FeeSplit split={sharesOfCoin(coin)} />
 
       <SafetyCard {checks} err={checksErr} onretry={loadChecks} />
+      <EarlyBuyersCard {early} />
+      <MarketCard {market} />
+      <TrueChartCard {tc} />
     </div>
 
     <aside class="side-col onpaper">

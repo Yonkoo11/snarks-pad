@@ -130,6 +130,13 @@ describe("ops/healthcheck.sh sends the health message to Telegram", () => {
     expect(messageOf(r.err)).toMatch(/^Test site: payout round overdue by 3h [45]m \(it was due 20\d\d-/);
   }, 20_000);
 
+  test("PAD_MANUAL_ROUNDS=1 (keeper off on purpose): an old due date is not a problem, and the keeper log and unit are not asked for (mainnet false alarm 2026-12-09, 761h)", () => {
+    const old = { FAKE_TREASURY: treasury({ nextEpochAt: iso(30 * 24 * 60) }) };
+    expect(health("yes").check({ ...TG, ...old }).code).toBe(1); // without the flag it is still caught
+    const r = health("yes").check({ ...TG, ...old, PAD_MANUAL_ROUNDS: "1" });
+    expect([r.code, r.err]).toEqual([0, ""]);
+  }, 20_000);
+
   test("due 30 minutes ago, or no round planned yet (mainnet before its first), is not a problem", () => {
     const soon = health("yes").check({ ...TG, FAKE_TREASURY: treasury({ nextEpochAt: iso(30) }) });
     expect([soon.code, soon.err]).toEqual([0, ""]);

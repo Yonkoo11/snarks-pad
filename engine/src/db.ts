@@ -480,6 +480,16 @@ export function listTradesAscending(mint: string, limit: number): TradeRow[] {
     .all({ $mint: mint, $limit: limit }) as TradeRow[];
 }
 
+/** A coin's first minute of trading, oldest first: every trade within `windowMs` of its first recorded trade (by time, then signature). Not the newest N: a busy coin's first trades are long off that list. */
+export function listFirstTrades(mint: string, windowMs: number): TradeRow[] {
+  const first = getDb().query("SELECT at FROM trades WHERE mint = $mint ORDER BY at ASC, sig ASC LIMIT 1").get({ $mint: mint }) as { at: string } | null;
+  const t0 = Date.parse(first?.at ?? "");
+  if (!Number.isFinite(t0)) return [];
+  return getDb()
+    .query("SELECT * FROM trades WHERE mint = $mint AND at <= $cutoff ORDER BY at ASC, sig ASC LIMIT 5000")
+    .all({ $mint: mint, $cutoff: new Date(t0 + windowMs).toISOString() }) as TradeRow[];
+}
+
 export type RecordedTrade = Pick<TradeRow, "sig" | "mint" | "side" | "amountToken" | "amountZec" | "at">;
 
 /**

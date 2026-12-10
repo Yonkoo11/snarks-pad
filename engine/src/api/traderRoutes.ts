@@ -99,9 +99,11 @@ async function memoCheckRoute(req: Request): Promise<Response> {
 }
 
 /** The CSV of every published round, worked out at most once per few seconds like the other public totals. */
-const epochsCsvText = makeTtlMemo(() => epochsCsv(db.listEpochs()), STATS_MAX_AGE_MS);
+const epochsCsvText = makeTtlMemo(() => { const rounds = db.listEpochs(); return zecUsdByRound(rounds, { key: process.env.COINGECKO_API_KEY }).then((usd) => epochsCsv(rounds, usd)); }, STATS_MAX_AGE_MS);
 
 /** For tests: forget everything the v2.6 routes keep, so the next request works it out again. */
+import { zecUsdByRound } from "../market/zecHistory";
+
 export function clearTraderCaches(): void {
   epochsCsvText.clear();
   clearPotCaches();
@@ -149,7 +151,7 @@ export async function handleTraderRoute(req: Request, url: URL, ctx: RequestCont
     return json(rewardsOf(wallet, { limit: intParam(params, "limit", 1, REWARDS_MAX_LIMIT, REWARDS_DEFAULT_LIMIT), offset: intParam(params, "offset", 0, 1_000_000, 0) }));
   }
   if (path === "/api/epochs.csv") {
-    return new Response(epochsCsvText.get(), {
+    return new Response(await epochsCsvText.get(), {
       headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="snarks-epochs.csv"', "x-pad-mode": config.mode, ...CORS_HEADERS },
     });
   }
