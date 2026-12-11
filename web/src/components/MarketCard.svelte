@@ -31,6 +31,7 @@
         {/each}
       </ul>
     {/if}
+    <p class="muted small">Pool figures come from CoinGecko's onchain data and are cached for 5 minutes. The pad's own price is read from the chain. A big gap between pools usually means a thin pool.</p>
     <p class="muted small"><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">{market.attribution}</a></p>
   </section>
 {:else if market}

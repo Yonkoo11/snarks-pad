@@ -114,7 +114,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
   },
   {
     id: 'market', path: '/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ/market', rows: '', title: 'Market check',
-    about: 'Where a coin trades and how much, from CoinGecko\'s onchain pool data, next to the pad\'s own chain read of the price. Replace the mint to read another coin. Cached for 5 minutes. A coin CoinGecko has not indexed gives pad null and no others; 503 means CoinGecko itself could not be reached.',
+    about: 'Where a coin trades and how much, from CoinGecko\'s onchain pool data, next to the pad\'s own chain read of the price. Replace the mint to read another coin. Cached for 5 minutes. No key is needed to call it: the pad holds one CoinGecko key on its server and never sends it to a browser. The whole pad may call CoinGecko at most 250 times an hour, and a failed read is not retried for 30 seconds, so a busy hour can answer 503. A coin CoinGecko has not indexed gives pad null and no others; 503 means CoinGecko itself could not be reached.',
     fields: [
       ['asOf', 'ISO time', 'When this answer was built.'],
       ['attribution', 'string', 'The credit CoinGecko asks for. Show it if you reuse the data.'],

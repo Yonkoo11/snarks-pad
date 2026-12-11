@@ -18,6 +18,10 @@
 
 Built for the Colosseum Crypto World's Fair (Zcash track) and the Superteam Meteora DBC sidetrack.
 
+**Long Tail (CoinGecko API x Superteam):** every coin page has a Market check. It puts CoinGecko's pool data next to the price the pad reads from the chain, and lists the other pools that trade the same mint. [How it works and how to verify it ↗](#market-check-and-second-opinion-long-tail-coingecko-api-x-superteam-2026-12)
+
+<img src="assets/readme/market-check-1440-light.png" alt="The Market check on the SNARKS coin page, captured 2026-12-10: the pad pool with liquidity and 24h volume, CoinGecko's price against the pad's chain read, and three other pools whose price sits 1.5x to 12.6x from the pad pool" width="70%">
+
 </div>
 
 ---
@@ -201,7 +205,7 @@ cd engine && bun test test/market-*.test.ts test/epochs-csv.test.ts test/api-tic
 | Claim | Status |
 | --- | --- |
 | Live on mainnet | Yes, snarks.fun, 2026-12-10; 60 simultaneous requests for one coin all returned 200 |
-| CoinGecko covers every coin | No: 7 of 42 coins return "market data unavailable" (cause not confirmed, probably no indexed pool); the card hides |
+| CoinGecko covers every coin | No: 8 of 42 coins have no pool CoinGecko indexes (measured 2026-12-11, was 7 the day before); the card says so |
 | Second opinion on every coin | No: it needs TrueChart's server; a failure hides the card and pauses 60 s. The devnet site never shows it |
 | Price gap | Moves with the pool (-1.3% and -4.5% on the same coin the same day); read it live, not from this file |
 | Bundling | 4 of the 35 coins with a first-trade record had 2 or more buyers in the first 2 s, all small test coins; the two graduated coins had none |
