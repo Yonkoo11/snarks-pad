@@ -47,6 +47,16 @@ export interface CoinFacts {
   creatorBalance: bigint | null;
   /** The largest token accounts of the mint with their balances, pool vaults already removed. */
   topHolders: bigint[] | null;
+  /** What the left-out vaults hold together, so the page can say what leaving them out changes. Absent or 0n when none were in the largest accounts. */
+  skippedBalance?: bigint;
+}
+
+/** Tells the reader what leaving the vaults out changes, because other sites (GeckoTerminal) count the pool as a holder and show a bigger number. */
+function vaultNote(f: CoinFacts, supply: bigint): string {
+  const v = f.skippedBalance ?? 0n;
+  if (v <= 0n || f.topHolders === null) return "";
+  const counted = pct([...f.topHolders, v].sort((a, b) => (a > b ? -1 : a < b ? 1 : 0)).slice(0, 10).reduce((a, b) => a + b, 0n), supply);
+  return `. The pool's vaults hold ${pct(v, supply).toFixed(1)}%. Counted as a holder, as some sites do, the ten biggest would hold ${counted.toFixed(1)}%`;
 }
 
 const pct = (part: bigint, whole: bigint): number => (whole <= 0n ? 0 : Number((part * 1_000_000n) / whole) / 10_000);
@@ -75,7 +85,7 @@ export function buildChecks(f: CoinFacts, dbcProgram: PublicKey): ChecksView {
   if (f.topHolders === null || m === null || supply <= 0n || f.topHolders.length === 0) add("top10_share", `The ten biggest wallets hold at most ${TOP10_SHARE_MAX_PCT}%`, false, "the biggest holders could not be read, or the coin has no supply or no wallet holders");
   else {
     const p = pct(f.topHolders.slice(0, 10).reduce((a, b) => a + b, 0n), supply);
-    add("top10_share", `The ten biggest wallets hold at most ${TOP10_SHARE_MAX_PCT}%`, p <= TOP10_SHARE_MAX_PCT, `the ten biggest holders (this coin's own Meteora vaults left out, every other account counted) hold ${p}%`);
+    add("top10_share", `The ten biggest wallets hold at most ${TOP10_SHARE_MAX_PCT}%`, p <= TOP10_SHARE_MAX_PCT, `the ten biggest holders (this coin's own Meteora vaults left out, every other account counted) hold ${p}%${vaultNote(f, supply)}`);
   }
 
   if (f.pool === null) add("fee_config", "Fees are fixed and match the reviewed setup", false, "no Meteora bonding-curve pool exists for this coin");
@@ -145,6 +155,7 @@ export async function readCoinFacts(conn: Connection, dbc: DynamicBondingCurveCl
   }
   let creatorBalance: bigint | null = null;
   let topHolders: bigint[] | null = null;
+  let skippedBalance = 0n;
   if (mintInfo) {
     const programId = new PublicKey(mintInfo.owner);
     const creator = pool ? new PublicKey(pool.creator) : null;
@@ -171,12 +182,12 @@ export async function readCoinFacts(conn: Connection, dbc: DynamicBondingCurveCl
     const vaults = vaultsToSkip(pool ? pool.baseVault : null, derived, dammVault);
     const rows: bigint[] = [];
     for (const l of largest.value) {
-      if (vaults.has(l.address.toBase58())) continue;
+      if (vaults.has(l.address.toBase58())) { skippedBalance += BigInt(l.amount); continue; }
       rows.push(BigInt(l.amount));
     }
     topHolders = rows;
   }
-  return { mint: mintStr, mintInfo, pool, config, creatorBalance, topHolders };
+  return { mint: mintStr, mintInfo, pool, config, creatorBalance, topHolders, skippedBalance };
 }
 
 export async function runCoinChecks(conn: Connection, dbc: DynamicBondingCurveClient, mint: string, dbcProgram: PublicKey, dammPool: string | null = null): Promise<ChecksView> {

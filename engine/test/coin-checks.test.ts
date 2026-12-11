@@ -104,6 +104,16 @@ describe("coin checks", () => {
     expect(statusOf(wrongOwner).fee_config).toBe("fail");
   });
 
+  test("the top-ten line says what the left-out vaults hold and what counting them would show (38% vault plus nine wallets at 4% gives 74%)", () => {
+    const f = good(); f.topHolders = [SUPPLY / 25n, SUPPLY / 25n, SUPPLY / 25n, SUPPLY / 25n, SUPPLY / 25n, SUPPLY / 25n, SUPPLY / 25n, SUPPLY / 25n, SUPPLY / 25n, SUPPLY / 25n]; f.skippedBalance = (SUPPLY * 38n) / 100n;
+    const line = buildChecks(f, DBC).checks.find((c) => c.id === "top10_share")!.detail;
+    expect(line).toContain("hold 40%");
+    expect(line).toContain("The pool's vaults hold 38.0%");
+    expect(line).toContain("would hold 74.0%");
+    const none = good();
+    expect(buildChecks(none, DBC).checks.find((c) => c.id === "top10_share")!.detail).not.toContain("The pool's vaults");
+  });
+
   test("a coin with no supply or no wallet holders never passes the holder checks", () => {
     const f = good(); f.topHolders = [];
     expect(statusOf(f).top10_share).toBe("fail");
