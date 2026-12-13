@@ -163,7 +163,7 @@ describe("shares of the whole fee, for the copy", () => {
 // The review file is internal and not in the public repo; there the comparison cannot run, so the block is skipped, not weakened.
 const REVIEW_FILE = join(config.paths.repoRoot, "audit", "CONFIG-REVIEW-TIERS.md");
 describe.if(existsSync(REVIEW_FILE))("dbc/reviewed.ts equals audit/CONFIG-REVIEW-TIERS.md", () => {
-  const REVIEW = readFileSync(REVIEW_FILE, "utf8");
+  const REVIEW = existsSync(REVIEW_FILE) ? readFileSync(REVIEW_FILE, "utf8") : ""; // bun still runs the block body when skipped
   const row = (label: string): string[] => {
     const line = REVIEW.split("\n").find((l) => l.startsWith(`| ${label}`));
     if (!line) throw new Error(`CONFIG-REVIEW-TIERS.md no longer has the row ${label}`);
