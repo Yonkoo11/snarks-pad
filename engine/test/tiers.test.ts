@@ -2,7 +2,7 @@
 // program's exact rounding (src/dbc/tiers.ts quotes the source lines). The live proof that the CHAIN splits a real
 // trade the same way is in test/tiers-live.test.ts.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "../src/config";
 import BN from "bn.js";
@@ -160,8 +160,10 @@ describe("shares of the whole fee, for the copy", () => {
   });
 });
 
-describe("dbc/reviewed.ts equals audit/CONFIG-REVIEW-TIERS.md", () => {
-  const REVIEW = readFileSync(join(config.paths.repoRoot, "audit", "CONFIG-REVIEW-TIERS.md"), "utf8");
+// The review file is internal and not in the public repo; there the comparison cannot run, so the block is skipped, not weakened.
+const REVIEW_FILE = join(config.paths.repoRoot, "audit", "CONFIG-REVIEW-TIERS.md");
+describe.if(existsSync(REVIEW_FILE))("dbc/reviewed.ts equals audit/CONFIG-REVIEW-TIERS.md", () => {
+  const REVIEW = readFileSync(REVIEW_FILE, "utf8");
   const row = (label: string): string[] => {
     const line = REVIEW.split("\n").find((l) => l.startsWith(`| ${label}`));
     if (!line) throw new Error(`CONFIG-REVIEW-TIERS.md no longer has the row ${label}`);
