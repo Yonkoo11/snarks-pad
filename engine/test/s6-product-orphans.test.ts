@@ -10,6 +10,7 @@ import { config, parseNoHolderFees } from "../src/config";
 import * as db from "../src/db";
 import { ORPHAN_RELEASE_TEAM_BPS, claimRemainingCoins, claimWindowStart, discardEmptyDraft, releaseStaleOrphans, type ClaimDeps } from "../src/epoch/engine";
 import { getTreasuryView } from "../src/ledger";
+import { devtoolPresent } from "./helpers/validator-up";
 
 const w = () => Keypair.generate().publicKey.toBase58();
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -384,7 +385,7 @@ describe("a bucket held 30 days joins the next paying round", () => {
     expect(db.listEpochCoinHarvests(e)).toEqual([]);
   });
 
-  test("the treasury view lists each bucket with when it started and when it is due to join a round", async () => {
+  test.if(devtoolPresent())("the treasury view lists each bucket with when it started and when it is due to join a round (reads the treasury wallet)", async () => {
     const m = w();
     const since = "2098-07-01T00:00:00.000Z";
     bucket(m, 777n, since);

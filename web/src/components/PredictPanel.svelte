@@ -91,7 +91,7 @@
       {#if done}<p class="out" role="status">Bought {done.tokens.toLocaleString('en-US', { maximumFractionDigits: 2 })} {done.side.toUpperCase()}. <a href={mod?.solscanTx(done.sig)} target="_blank" rel="noopener noreferrer">See the transaction</a></p>{/if}
     {/if}
     {#if err}<p class="error" role="alert"><span>{err}</span></p>{/if}
-    <p class="muted fine">A 2% fee applies to each buy. The market is resolved by Snarks from Phoenix's ZEC price when it ends, so you trust us for the result. Your practice wallet lives in this browser and is for devnet only. <a href={mod?.MARKET_URL} target="_blank" rel="noopener noreferrer">Open on pm-AMM</a>.</p>
+    <p class="muted fine">Each buy pays a 2% market fee, separate from the coin's trading fee. The market is resolved by Snarks from Phoenix's ZEC price when it ends, so you trust us for the result. Your practice wallet lives in this browser and is for devnet only. <a href={mod?.MARKET_URL} target="_blank" rel="noopener noreferrer">Open on pm-AMM</a>.</p>
   {/if}
 </section>
 
