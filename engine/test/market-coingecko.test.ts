@@ -54,6 +54,16 @@ describe("marketOf", () => {
     t += 5 * 60_000; await marketOf(MINT, PAD, 1.894, o);
     expect(calls.n).toBe(2);
   });
+  test("a read made before the pad loaded its own price does not hide the gap for the next 5 minutes (found live 2026-12-13 right after a restart)", async () => {
+    const calls = { n: 0 }; const t = 1_000;
+    const o = { key: "k", fetchFn: ok(calls), now: () => t };
+    const cold = await marketOf(MINT, PAD, null, o);
+    expect(cold.pad!.ownGapBps).toBeNull();
+    const warm = await marketOf(MINT, PAD, 1.894, o);
+    expect(calls.n).toBe(1);
+    expect(warm.pad!.ownPriceZats).toBe(1.894);
+    expect(warm.pad!.ownGapBps).not.toBeNull();
+  });
   test("no key: refuses without calling out", async () => {
     await expect(marketOf(MINT, PAD, null, { key: undefined })).rejects.toBeInstanceOf(MarketUnavailable);
   });

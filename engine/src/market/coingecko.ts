@@ -2,7 +2,7 @@
 // The pad already reads its own pool price from the chain; this asks an independent indexer the same question and
 // shows both, so a gap is visible instead of hidden. It also lists every other pool that trades the same mint:
 // anyone can open a SNARKS/SOL pool on any venue, and those pools quote prices that are not the pad's pool.
-// Everything here is read only. Shown on screen as "Data by Coingecko API", linked to coingecko.com/en/api (the Long Tail Builder Kit asks for exactly "Data by Coingecko API"; the attribution guide at brand.coingecko.com also lists "Powered by Coingecko API").
+// Everything here is read only. Shown on screen as "Data by Coingecko API", linked to coingecko.com/en/api (the Long Tail Builder Kit asks for exactly "Data by Coingecko API"; the credit text is the same on every screen).
 
 export const COINGECKO_ATTRIBUTION = "Data by Coingecko API";
 const BASE = "https://pro-api.coingecko.com/api/v3";
@@ -85,7 +85,7 @@ export function buildMarket(raw: RawPool[], padPool: string | null, ownPriceZats
   };
 }
 
-const kept = new Map<string, { atMs: number; value: Promise<MarketView> }>();
+const kept = new Map<string, { atMs: number; value: Promise<{ raw: RawPool[]; quoteUsd: number | null }> }>();
 
 /** Cached read. `zecUsd` is derived from the pad pool's own quote-token price, so the dollar figure and the zat figure come from one answer. */
 export function marketOf(
@@ -95,18 +95,20 @@ export function marketOf(
   const now = opts.now ?? Date.now;
   if (!opts.key) return Promise.reject(new MarketUnavailable("no coingecko key on this server"));
   const hit = kept.get(mint);
-  if (hit && now() - hit.atMs < KEEP_MS) return hit.value;
+  if (hit && now() - hit.atMs < KEEP_MS) return hit.value.then(({ raw, quoteUsd }) => buildMarket(raw, padPool, ownPriceZats, quoteUsd, new Date(now())));
   const key = opts.key;
   const value = (async () => {
     takeBudget(now());
     const raw = await fetchPools(mint, key, opts.fetchFn ?? (fetch as unknown as Fetch));
     const quoteUsd = num((raw.find((p) => p.id?.endsWith(padPool ?? "\0"))?.attributes ?? {}).quote_token_price_usd);
-    return buildMarket(raw, padPool, ownPriceZats, quoteUsd, new Date(now()));
+    return { raw, quoteUsd };
   })();
   kept.set(mint, { atMs: now(), value });
   // a failed read is kept for FAIL_KEEP_MS, then asked again: a down CoinGecko is not called on every page view
   value.catch(() => { const e = kept.get(mint); if (e?.value === value) e.atMs = now() - KEEP_MS + FAIL_KEEP_MS; });
-  return value;
+  // only CoinGecko's answer is cached; the pad's own price is applied on every call, so a read made before the pad had
+  // loaded its own price (right after a restart) does not hide the gap for the next 5 minutes
+  return value.then(({ raw, quoteUsd }) => buildMarket(raw, padPool, ownPriceZats, quoteUsd, new Date(now())));
 }
 
 export function clearMarketCache(): void { kept.clear(); spent.length = 0; }

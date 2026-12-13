@@ -17,5 +17,6 @@
     "allowJs": false,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "stress/**/*.ts"]
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "stress/**/*.ts"],
+  "exclude": ["scripts/devnet-window-shots.ts"]
 }

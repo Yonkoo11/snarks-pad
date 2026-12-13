@@ -8,7 +8,7 @@ export class PollingConnection extends Connection {
   pollMs = 1200
   timeoutMs = 60_000
   // Same call shape as the base class; returns when the signature reaches `commitment` (default confirmed), throws on timeout.
-  // @ts-expect-error the base signature is overloaded; this keeps only the two forms Anchor and our code use
+  // @ts-ignore the base signature is overloaded (an older @solana/web3.js flags the override, a newer one does not); this keeps only the two forms Anchor and our code use
   async confirmTransaction(strategy: string | { signature: string }, commitment?: Commitment): Promise<RpcResponseAndContext<SignatureResult>> {
     const signature = typeof strategy === 'string' ? strategy : strategy.signature
     const want = RANK[commitment ?? 'confirmed'] ?? 1
