@@ -27,6 +27,9 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      # tests import across engine and web, so both trees need their packages
+      - run: bun install --frozen-lockfile
+        working-directory: web
       - run: bun run typecheck
       - run: bun run test:fast
 
@@ -43,6 +46,8 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: engine
       - run: bun run check
       - run: bun run test
       - run: bun run build
