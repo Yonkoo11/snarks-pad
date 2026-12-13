@@ -157,6 +157,15 @@ export interface Market {
   others: MarketPool[]; emptyPools: number
 }
 
+/** GET /coins/market-board: the Market check for every listed coin; status says whether the pad's pool is on CoinGecko, only look-alikes are, none are, or the read failed. */
+export type BoardStatus = 'ok' | 'other_pools_only' | 'no_pool' | 'unavailable'
+export interface BoardRow {
+  mint: string; symbol: string; name: string; imageUrl: string | null; status: BoardStatus; dex: string | null
+  priceUsd: number | null; liquidityUsd: number | null; volume24hUsd: number | null; trades24h: number | null; traders24h: number | null
+  ownGapBps: number | null; otherPools: number; asOf: string | null
+}
+export interface MarketBoard { asOf: string; attribution: string; rows: BoardRow[] }
+
 /** GET /ticker-check?symbol=: coins CoinGecko already lists under this exact ticker (up to 3). */
 export interface TickerCheck { asOf: string; symbol: string; matches: { id: string; name: string; symbol: string; rank: number | null; url: string }[] }
 

@@ -1,7 +1,7 @@
 // One client for the engine API docs/API.md v2.9. VITE_API=real talks to the engine;
 // anything else uses the in-browser mock, which implements the same contract.
 import type {
-  Checks, Coin, CoinDetail, EarlyBuyers, Market, TrueChart, CreatorFees, Epoch, FeedTrade, Fixed, Holders, LaunchInput, MemoCheck, OptinError, OptinStatus, PadMode, PadPot, Pot, PricePoint, Quote, Rewards, Stats,
+  Checks, Coin, CoinDetail, EarlyBuyers, Market, MarketBoard, TrueChart, CreatorFees, Epoch, FeedTrade, Fixed, Holders, LaunchInput, MemoCheck, OptinError, OptinStatus, PadMode, PadPot, Pot, PricePoint, Quote, Rewards, Stats,
   Tier, Treasury, TradeQuote, UploadedImage, WalletProfile,
   IndexCoin,TickerCheck } from './types'
 import type { CoinQuery } from './coins'
@@ -160,6 +160,8 @@ export interface Api {
   checks(mint: string): Promise<Checks>
   // CoinGecko's view of the coin's pools. 503 market_data_unavailable when the engine has no key or CoinGecko is down.
   market(mint: string): Promise<Market>
+  // the same check for every listed coin at once (cached 15 minutes server side)
+  marketBoard(): Promise<MarketBoard>
   // TrueChart's chain-read facts about the coin. 503 truechart_unavailable when TrueChart is down.
   trueChart(mint: string): Promise<TrueChart>
   // Coins CoinGecko already lists under this ticker. 503 ticker_check_unavailable when the engine has no key, the hourly budget is used or CoinGecko is down: the form then says nothing.
@@ -250,6 +252,7 @@ const real: Api = {
   checks: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/checks`),
   earlyBuyers: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/early-buyers`),
   market: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/market`),
+  marketBoard: () => http('GET', '/coins/market-board'),
   trueChart: (mint) => http('GET', `/coins/${encodeURIComponent(mint)}/truechart`),
   tickerCheck: (symbol) => http('GET', `/ticker-check?symbol=${encodeURIComponent(symbol)}`),
   trades: (q) => {

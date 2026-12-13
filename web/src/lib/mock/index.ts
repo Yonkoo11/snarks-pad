@@ -624,6 +624,9 @@ export const mock: Api = {
   async market(mint): Promise<Market> {
     await wait(); findCoin(mint); throw new ApiError(503, 'market_data_unavailable') // the mock has no CoinGecko: the page must hide the card
   },
+  async marketBoard() {
+    await wait(); throw new ApiError(503, 'market_data_unavailable') // the mock has no CoinGecko: the page shows its error line
+  },
   async trueChart(mint): Promise<TrueChart> {
     await wait(); findCoin(mint); throw new ApiError(503, 'truechart_unavailable') // the mock has no TrueChart: the page must hide the card
   },

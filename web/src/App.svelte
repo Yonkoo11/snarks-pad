@@ -27,6 +27,7 @@
   const Me = () => import('./routes/Me.svelte')
   const Treasury = () => import('./routes/Treasury.svelte')
   const StatsPage = () => import('./routes/Stats.svelte')
+  const MarketBoardPage = () => import('./routes/Market.svelte')
   const How = () => import('./routes/How.svelte')
   const Developers = () => import('./routes/Developers.svelte')
   const Creators = () => import('./routes/Creators.svelte')
@@ -34,7 +35,7 @@
   const r = $derived(router.route)
   // One title per page; the coin page writes its own once the coin is known, and the profile page always writes its own (a tab click must not put the generic one back).
   const titles = {
-    home: 'SNARKS pad', coins: 'Every coin, SNARKS pad', coin: 'Coin, SNARKS pad', me: 'Your profile, SNARKS pad', launch: 'Launch a coin, SNARKS pad', 'launch-zcash': 'Launch from a Zcash wallet, SNARKS pad', shielded: 'Shielded delivery, SNARKS pad', treasury: 'Payouts, SNARKS pad', stats: 'Stats, SNARKS pad',
+    home: 'SNARKS pad', coins: 'Every coin, SNARKS pad', coin: 'Coin, SNARKS pad', me: 'Your profile, SNARKS pad', launch: 'Launch a coin, SNARKS pad', 'launch-zcash': 'Launch from a Zcash wallet, SNARKS pad', shielded: 'Shielded delivery, SNARKS pad', treasury: 'Payouts, SNARKS pad', stats: 'Stats, SNARKS pad', market: 'Market check, SNARKS pad',
     how: 'How it works, SNARKS pad', developers: 'Developers, SNARKS pad', creators: 'Creator competition, SNARKS pad', terms: 'Terms of use, SNARKS pad', privacy: 'Privacy, SNARKS pad', risk: 'Risk notice, SNARKS pad', missing: 'Page not found, SNARKS pad',
   } as const
   $effect(() => { if (r.name !== 'profile') document.title = titles[r.name] })
@@ -99,6 +100,7 @@
   {:else if r.name === 'shielded'}{#await Shielded() then M}<M.default />{/await}
   {:else if r.name === 'treasury'}{#await Treasury() then M}<M.default />{/await}
   {:else if r.name === 'stats'}{#await StatsPage() then M}<M.default />{/await}
+  {:else if r.name === 'market'}{#await MarketBoardPage() then M}<M.default />{/await}
   {:else if r.name === 'how'}{#await How() then M}<M.default />{/await}
   {:else if r.name === 'developers'}{#await Developers() then M}<M.default />{/await}
   {:else if r.name === 'creators'}{#await Creators() then M}<M.default />{/await}

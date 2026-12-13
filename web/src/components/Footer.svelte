@@ -2,7 +2,7 @@
   import { X_HANDLE } from '../lib/site'
   import { pal } from '../lib/pal.svelte'
   const product = [
-    ['/', 'Pad'], ['/coins', 'Coins'], ['/launch', 'Launch a coin'], ['/shielded', 'Shielded delivery'], ['/payouts', 'Payouts'], ['/stats', 'Stats'], ['/how', 'How it works'], ['/developers', 'Developers'],
+    ['/', 'Pad'], ['/coins', 'Coins'], ['/launch', 'Launch a coin'], ['/shielded', 'Shielded delivery'], ['/payouts', 'Payouts'], ['/stats', 'Stats'], ['/market', 'Market check'], ['/how', 'How it works'], ['/developers', 'Developers'],
   ] as const
   const legal = [['/terms', 'Terms of use'], ['/privacy', 'Privacy'], ['/risk', 'Risk notice']] as const
 </script>

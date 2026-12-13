@@ -49,7 +49,8 @@ import { startPublicFilesSweep } from "./publicFiles/sweep";
 import { tradeHub } from "./tradeFeed";
 import { coinChecksOf } from "./checks/coinChecksRoute";
 import { earlyBuyers } from "./market/earlyBuyers";
-import { marketOf, MarketUnavailable } from "./market/coingecko";
+import { marketOf, MarketUnavailable, COINGECKO_ATTRIBUTION } from "./market/coingecko";
+import { marketBoard, BOARD_KEEP_MS } from "./market/board";
 import { trueChartOf, TrueChartUnavailable } from "./market/truechart";
 import { tickerCheckOf, TickerCheckUnavailable } from "./market/tickerCheck";
 import { makeTtlMemo } from "./util/memo";
@@ -246,6 +247,17 @@ async function handleCoins(req: Request, url: URL, ctx: RequestContext): Promise
       return { mint: c.mint, name: c.name, symbol: c.symbol, imageUrl: c.imageUrl, ...(priceZec ? { priceZec } : {}) };
     });
     return json({ coins });
+  }
+  if (req.method === "GET" && url.pathname === "/api/coins/market-board") {
+    // The Market check for every listed coin at once. Read through the same cache and hourly budget as the per-coin route; a coin that cannot be read is "unavailable".
+    const key = process.env.COINGECKO_API_KEY;
+    if (!key) throw new ApiFail(503, "market_data_unavailable");
+    const coins = visibleCoins(db.listCoins().filter((c) => c.status === "launched"), false).map((c) => {
+      const own = Number(lastKnownView(c)?.priceZec);
+      return { mint: c.mint, symbol: c.symbol, name: c.name, imageUrl: c.imageUrl ?? null, poolId: c.dammPool ?? c.poolId ?? null, ownPriceZats: Number.isFinite(own) && own > 0 ? own : null };
+    });
+    const rows = await withinDeadline(marketBoard(coins, (c) => marketOf(c.mint, c.poolId, c.ownPriceZats, { key, keepMs: BOARD_KEEP_MS })), CHAIN_ROUTE_DEADLINE_MS * 3);
+    return json({ asOf: new Date().toISOString(), attribution: COINGECKO_ATTRIBUTION, rows });
   }
   const detailMatch = MINT_ROUTE.exec(url.pathname);
   if (req.method === "GET" && detailMatch && detailMatch[1] !== "launch-tx" && detailMatch[1] !== "confirm") {

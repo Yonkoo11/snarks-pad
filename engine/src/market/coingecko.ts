@@ -90,12 +90,12 @@ const kept = new Map<string, { atMs: number; value: Promise<{ raw: RawPool[]; qu
 /** Cached read. `zecUsd` is derived from the pad pool's own quote-token price, so the dollar figure and the zat figure come from one answer. */
 export function marketOf(
   mint: string, padPool: string | null, ownPriceZats: number | null,
-  opts: { key: string | undefined; fetchFn?: Fetch; now?: () => number } = { key: undefined },
+  opts: { key: string | undefined; fetchFn?: Fetch; now?: () => number; keepMs?: number } = { key: undefined },
 ): Promise<MarketView> {
   const now = opts.now ?? Date.now;
   if (!opts.key) return Promise.reject(new MarketUnavailable("no coingecko key on this server"));
   const hit = kept.get(mint);
-  if (hit && now() - hit.atMs < KEEP_MS) return hit.value.then(({ raw, quoteUsd }) => buildMarket(raw, padPool, ownPriceZats, quoteUsd, new Date(now())));
+  if (hit && now() - hit.atMs < (opts.keepMs ?? KEEP_MS)) return hit.value.then(({ raw, quoteUsd }) => buildMarket(raw, padPool, ownPriceZats, quoteUsd, new Date(now())));
   const key = opts.key;
   const value = (async () => {
     takeBudget(now());
