@@ -191,7 +191,7 @@ Config (names only, values stay on the server): `COINGECKO_API_KEY`, optional `C
 ![Market check on a coin page, 1440 px, light](assets/readme/market-check-1440-light.png)
 ![Market check on a coin page, 390 px, dark](assets/readme/market-check-390-dark.png)
 
-Verify it yourself (outputs from runs on 2026-12-10):
+Verify it yourself (outputs from runs on 2026-12-10, test count re-run 2026-12-13 from a fresh clone):
 
 ```bash
 curl -s https://snarks.fun/api/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ/market | head -c 300
@@ -199,7 +199,7 @@ curl -s https://snarks.fun/api/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNv
 curl -s https://snarks.fun/api/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ/truechart | head -c 120
 # {"asOf":"2026-12-10T15:34:34.532Z","verdict":"No flags","why":"","mintAuthoritySet":false,"freezeAuthoritySet":false, ...
 cd engine && bun test test/market-*.test.ts test/epochs-csv.test.ts test/api-ticker-route.test.ts
-# 73 pass, 0 fail (8 files)
+# 77 pass, 0 fail (8 files)
 ```
 
 | Claim | Status |
