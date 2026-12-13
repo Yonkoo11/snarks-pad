@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { shieldedAddrProblem, savePlan, readPlan, clearPlan } from '../src/lib/shieldedPlan'
+// shieldedPlan imports api.ts, which reads location.href when it loads; bun test has no window
+;(globalThis as { location?: unknown }).location ??= { href: 'http://localhost/', search: '', hash: '' }
+const { shieldedAddrProblem, savePlan, readPlan, clearPlan } = await import('../src/lib/shieldedPlan')
 
 describe('shielded plan', () => {
   test('accepts a unified address, empty is no problem', () => {
