@@ -45,3 +45,16 @@ describe("listFirstTrades (regression: the newest-N list gave a busy coin the wr
     expect(db.listFirstTrades(Keypair.generate().publicKey.toBase58(), 60_000)).toEqual([]);
   });
 });
+
+describe("earlyBuyers launch gap (regression: NOFACE read 1 buyer, the chain shows 8, because its trade record starts 44 h after launch)", () => {
+  const launch = new Date(Date.UTC(2026, 11, 1, 0, 0, 0) - 44 * 3_600_000).toISOString();
+  test("reports how long after launch the first recorded trade came", () => {
+    const r = earlyBuyers([T(0, "buy", "A", "1")], creators, launch)!;
+    expect(r.firstTradeAfterLaunchMs).toBe(44 * 3_600_000);
+  });
+  test("a trade seconds after launch has a small gap; no launch time gives null", () => {
+    const soon = new Date(Date.UTC(2026, 11, 1, 0, 0, 0) - 5_000).toISOString();
+    expect(earlyBuyers([T(0, "buy", "A", "1")], creators, soon)!.firstTradeAfterLaunchMs).toBe(5_000);
+    expect(earlyBuyers([T(0, "buy", "A", "1")], creators)!.firstTradeAfterLaunchMs).toBeNull();
+  });
+});

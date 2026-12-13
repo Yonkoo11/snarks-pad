@@ -2,9 +2,9 @@
 // The pad already reads its own pool price from the chain; this asks an independent indexer the same question and
 // shows both, so a gap is visible instead of hidden. It also lists every other pool that trades the same mint:
 // anyone can open a SNARKS/SOL pool on any venue, and those pools quote prices that are not the pad's pool.
-// Everything here is read only. Shown on screen as "Powered by Coingecko API", linked to coingecko.com/en/api (a wording from CoinGecko's attribution guide).
+// Everything here is read only. Shown on screen as "Data by Coingecko API", linked to coingecko.com/en/api (the Long Tail Builder Kit asks for exactly "Data by Coingecko API"; the attribution guide at brand.coingecko.com also lists "Powered by Coingecko API").
 
-export const COINGECKO_ATTRIBUTION = "Powered by Coingecko API";
+export const COINGECKO_ATTRIBUTION = "Data by Coingecko API";
 const BASE = "https://pro-api.coingecko.com/api/v3";
 const KEEP_MS = 5 * 60_000; // one call per coin per 5 minutes, whatever the traffic
 // The Analyst key is shared with TrueChart and holds 500k calls a month. 42 coins read once a minute would be about 1.8M, so the cache is 5 minutes

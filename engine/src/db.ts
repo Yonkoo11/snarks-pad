@@ -434,11 +434,15 @@ export function listCoinsNamingImage(name: string): { status: CoinRow["status"];
   return getDb().query("SELECT status, createdAt FROM coins WHERE imageUrl LIKE $p").all({ $p: `%/i/${name}` }) as { status: CoinRow["status"]; createdAt: string }[];
 }
 
-/** Records the DAMM v2 pool and the partner LP position once a coin has migrated. Idempotent. */
-export function markCoinMigrated(mint: string, dammPool: string, positionNft: string | null): void {
+/**
+ * Records the DAMM v2 pool and the partner LP position once a coin has migrated. Idempotent.
+ * `chainAt`: when the DAMM pool opened on chain (its activation time). It wins over anything stored; without it the first stored time is kept, else now
+ * (the moment the pad noticed, which can be hours after the move: $SNARKS showed 7 hours late before this was read off the chain).
+ */
+export function markCoinMigrated(mint: string, dammPool: string, positionNft: string | null, chainAt: string | null = null): void {
   getDb()
-    .query("UPDATE coins SET dammPool = $d, positionNft = $p, migratedAt = COALESCE(migratedAt, $at) WHERE mint = $m")
-    .run({ $d: dammPool, $p: positionNft, $at: new Date().toISOString(), $m: mint });
+    .query("UPDATE coins SET dammPool = $d, positionNft = $p, migratedAt = COALESCE($chain, migratedAt, $at) WHERE mint = $m")
+    .run({ $d: dammPool, $p: positionNft, $chain: chainAt, $at: new Date().toISOString(), $m: mint });
 }
 
 /** `activationPoint`: the pool's, when the confirm could read it (contract v2.8.1); an activation point already stored is kept. */

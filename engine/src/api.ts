@@ -271,7 +271,7 @@ async function handleCoins(req: Request, url: URL, ctx: RequestContext): Promise
   const earlyMatch = EARLY_ROUTE.exec(url.pathname);
   if (req.method === "GET" && earlyMatch) {
     const coin = db.getCoin(launchedMint(earlyMatch[1]!))!;
-    return json(earlyBuyers(db.listFirstTrades(coin.mint, 60_000), new Set([coin.creator, coin.creatorWallet].filter((w): w is string => !!w))));
+    return json(earlyBuyers(db.listFirstTrades(coin.mint, 60_000), new Set([coin.creator, coin.creatorWallet].filter((w): w is string => !!w)), coin.createdAt));
   }
   const marketMatch = MARKET_ROUTE.exec(url.pathname);
   if (req.method === "GET" && marketMatch) {

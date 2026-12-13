@@ -119,3 +119,14 @@ describe("a stray permanent-value env var is refused on mainnet (CONFIG-REVIEW S
     expect(importConfig({}).stdout.toString()).toContain("loaded");
   });
 });
+
+describe("the DBC SDK stays pinned", () => {
+  // 2026-12-13 differential run: the same buildCurveWithMarketCap input under 2.0.0 gives a different sqrtStartPrice and one curve
+  // segment instead of two than 1.5.13 (ai/research/meteora/integration-audit.md, finding 3). The permanent config was reviewed on
+  // 1.5.13 output, so an upgrade must be a reviewed change, not a bump.
+  test("installed version and package.json both say exactly 1.5.13", () => {
+    const installed = JSON.parse(readFileSync(join(config.paths.repoRoot, "engine", "node_modules", "@meteora-ag", "dynamic-bonding-curve-sdk", "package.json"), "utf8")).version;
+    const declared = JSON.parse(readFileSync(join(config.paths.repoRoot, "engine", "package.json"), "utf8")).dependencies["@meteora-ag/dynamic-bonding-curve-sdk"];
+    expect([installed, declared]).toEqual(["1.5.13", "1.5.13"]);
+  });
+});

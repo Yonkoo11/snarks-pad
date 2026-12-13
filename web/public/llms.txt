@@ -11,7 +11,7 @@ Base: https://snarks.fun/api
 - [Fee tiers](https://snarks.fun/api/tiers) and [Stats](https://snarks.fun/api/stats).
 
 ## Market data (CoinGecko API)
-- /coins/{mint}/market: pools, price and volume from CoinGecko onchain data, next to the pad's own chain read of the price. Cached 5 minutes. Credit: "Powered by Coingecko API".
+- /coins/{mint}/market: pools, price and volume from CoinGecko onchain data, next to the pad's own chain read of the price. Cached 5 minutes. Credit: "Data by Coingecko API".
 - /ticker-check?symbol=SNARKS: whether a ticker already exists on CoinGecko.
 
 ## Safety

@@ -22,7 +22,7 @@ describe("buildMarket", () => {
     expect(m.pad!.priceZats!).toBeCloseTo(1.869, 2);
     expect(Math.abs(m.pad!.ownGapBps!)).toBeLessThan(200);
     expect(m.pad!.trades24h).toBe(22);
-    expect(m.attribution).toBe("Powered by Coingecko API");
+    expect(m.attribution).toBe("Data by Coingecko API");
   });
   test("look-alike pools carry their price gap against the pad pool; empty pools are counted, not listed", () => {
     const m = buildMarket(RAW, PAD, 1.894, 779.64, new Date());

@@ -180,13 +180,13 @@ Every coin page on https://snarks.fun now has two cards built on the CoinGecko A
 - **Ticker warning on the launch form.** Typing a ticker CoinGecko already lists shows the coin and a link. A warning only; it never blocks a launch and says nothing if the check fails.
 - **Payout CSV in dollars.** Each round's ZEC amounts priced with CoinGecko's ZEC history for that hour.
 
-How the CoinGecko API is used: pro API (`pro-api.coingecko.com`, header `x-cg-pro-api-key`), the on-chain pools endpoint for Solana (pool list, price, liquidity, 24h volume, trades, traders), `/search` for the launch form's ticker warning, and ZEC price history for the CSV. Code: `engine/src/market/coingecko.ts`. Credit shown on the card: "Powered by Coingecko API", linked to coingecko.com/en/api. The key is shared with TrueChart (500k calls a month), so the pad caches each coin for 5 minutes and stops at 250 calls an hour (`COINGECKO_MAX_PER_HOUR`).
+How the CoinGecko API is used: pro API (`pro-api.coingecko.com`, header `x-cg-pro-api-key`), the on-chain pools endpoint for Solana (pool list, price, liquidity, 24h volume, trades, traders), `/search` for the launch form's ticker warning, and ZEC price history for the CSV. Code: `engine/src/market/coingecko.ts`. Credit shown on the card: "Data by Coingecko API", linked to coingecko.com/en/api. The key is shared with TrueChart (500k calls a month), so the pad caches each coin for 5 minutes and stops at 250 calls an hour (`COINGECKO_MAX_PER_HOUR`).
 
 How Solana is used: coins launch on Meteora's Dynamic Bonding Curve and graduate to DAMM v2; fees are claimed to a Squads vault; the Market check reads the DAMM v2 pool CoinGecko lists and compares it with the pool address the pad stores.
 
 Config (names only, values stay on the server): `COINGECKO_API_KEY`, optional `COINGECKO_MAX_PER_HOUR` (default 250), optional `TRUECHART_URL` (default https://truechartdex.com).
 
-Built on 2026-12-10 (`git log --since='2026-12-10 00:00'`) on top of the pad, which predates the hackathon: launch, payouts and shielded delivery were already live.
+**What is new for Long Tail (built 10 to 12 Dec 2026, `git log --since='2026-12-10 00:00'`) and what is not.** The pad itself predates the hackathon: launch on Meteora, holder payouts and shielded ZEC delivery were already live on snarks.fun before 1 Dec, and are not part of this entry. New, all from the CoinGecko API or built to check it: the Market check card and `/api/coins/{mint}/market`, the ticker warning on the launch form and `/api/ticker-check`, the dollar columns on the rounds CSV, the 5 minute cache and 250 an hour cap, the Second opinion card (TrueChart) and `/api/coins/{mint}/truechart`, the Who bought first card and its route, and the developers page and llms.txt entries for these routes. The Dec 5 to 7 hedge and practice-market work belongs to a different hackathon and is not submitted here.
 
 ![Market check on a coin page, 1440 px, light](assets/readme/market-check-1440-light.png)
 ![Market check on a coin page, 390 px, dark](assets/readme/market-check-390-dark.png)
@@ -195,7 +195,7 @@ Verify it yourself (outputs from runs on 2026-12-10):
 
 ```bash
 curl -s https://snarks.fun/api/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ/market | head -c 300
-# {"asOf":"2026-12-10T15:34:31.316Z","attribution":"Powered by Coingecko API","pad":{"address":"DTTjGdeW1GFK3cvMngcHhUPimUoHbDospeb9MW7FMKki","dex":"meteora-damm-v2", ...
+# {"asOf":"2026-12-10T15:34:31.316Z","attribution":"Data by Coingecko API","pad":{"address":"DTTjGdeW1GFK3cvMngcHhUPimUoHbDospeb9MW7FMKki","dex":"meteora-damm-v2", ...
 curl -s https://snarks.fun/api/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ/truechart | head -c 120
 # {"asOf":"2026-12-10T15:34:34.532Z","verdict":"No flags","why":"","mintAuthoritySet":false,"freezeAuthoritySet":false, ...
 cd engine && bun test test/market-*.test.ts test/epochs-csv.test.ts test/api-ticker-route.test.ts

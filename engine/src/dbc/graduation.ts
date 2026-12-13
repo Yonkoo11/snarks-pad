@@ -45,13 +45,24 @@ export function feeClaimerAddressOf(coin: CoinRow): PublicKey {
   return new PublicKey(row.feeClaimer);
 }
 
+/**
+ * When a migrated coin's DAMM v2 pool opened, as an ISO time: the pool's activation point when it is a timestamp (activation type 1; type 0 is a slot, which
+ * says nothing about the clock). Read 2026-12-13: both graduated pools' activation points equal their migration transaction's block time to the second.
+ */
+export function migrationTimeOf(activationType: number, activationPoint: string): string | null {
+  if (activationType !== 1) return null;
+  const secs = Number(activationPoint);
+  return Number.isSafeInteger(secs) && secs > 1_600_000_000 && secs < 4_000_000_000 ? new Date(secs * 1000).toISOString() : null;
+}
+
 /** Records a migrated coin's DAMM v2 pool and the fee claimer's position in it (the partner LP position is the claimer's). Idempotent. */
 export async function recordMigration(coin: CoinRow, feeClaimer: PublicKey): Promise<CoinRow> {
   const { dbc } = config.solana;
   const dammPool = deriveDammV2PoolAddress(dammConfigOf(coin), new PublicKey(coin.mint), dbc.quoteMint);
   const positions = await getCpAmm().getUserPositionByPool(dammPool, feeClaimer);
   const nft = positions[0]?.positionState.nftMint.toBase58() ?? null;
-  db.markCoinMigrated(coin.mint, dammPool.toBase58(), nft);
+  const pool = await getCpAmm().fetchPoolState(dammPool).catch(() => null);
+  db.markCoinMigrated(coin.mint, dammPool.toBase58(), nft, pool ? migrationTimeOf(pool.activationType, pool.activationPoint.toString()) : null);
   return db.getCoin(coin.mint)!;
 }
 

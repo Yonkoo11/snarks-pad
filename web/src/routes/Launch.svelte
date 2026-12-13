@@ -287,7 +287,7 @@
       </div>
 
       {#if listed.length}
-        <p class="listed" role="note">CoinGecko already lists <span class="mono">${listed[0]!.symbol}</span>: {#each listed as c, i}{i ? ', ' : ''}<a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a>{/each}. Buyers may mix the two up. <a class="cg" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Powered by Coingecko API</a></p>
+        <p class="listed" role="note">CoinGecko already lists <span class="mono">${listed[0]!.symbol}</span>: {#each listed as c, i}{i ? ', ' : ''}<a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a>{/each}. Buyers may mix the two up. <a class="cg" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Data by Coingecko API</a></p>
       {/if}
 
       {#if lookalike}

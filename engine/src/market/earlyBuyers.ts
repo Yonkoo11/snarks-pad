@@ -12,9 +12,11 @@ export type EarlyBuyers = {
   firstMinuteShareBps: number | null;
   /** distinct wallets other than the creator that bought in the first minute */
   buyers60s: number;
+  /** ms between the coin's launch and its first recorded trade; null when the launch time is not given. A long gap means the opening seconds are not in the pad's record (or nobody bought), so the card must not call this the start. */
+  firstTradeAfterLaunchMs: number | null;
 };
 
-export function earlyBuyers(trades: TradeRow[], creators: ReadonlySet<string>): EarlyBuyers | null {
+export function earlyBuyers(trades: TradeRow[], creators: ReadonlySet<string>, launchAt?: string): EarlyBuyers | null {
   const t0 = Date.parse(trades[0]?.at ?? "");
   if (!Number.isFinite(t0)) return null;
   const buys = trades.filter((t) => t.side === "buy" && Date.parse(t.at) - t0 <= 60_000);
@@ -25,6 +27,7 @@ export function earlyBuyers(trades: TradeRow[], creators: ReadonlySet<string>): 
     firstTradeAt: trades[0]!.at,
     buyers2s: new Set(early.map((t) => t.wallet)).size,
     firstMinuteShareBps: all > 0n ? Number((sum(early) * 10_000n) / all) : null,
+    firstTradeAfterLaunchMs: launchAt && Number.isFinite(Date.parse(launchAt)) ? Math.max(0, t0 - Date.parse(launchAt)) : null,
     buyers60s: new Set(buys.filter((t) => !creators.has(t.wallet)).map((t) => t.wallet)).size,
   };
 }

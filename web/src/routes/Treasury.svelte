@@ -175,7 +175,7 @@
     <div class="ep-head">
       <h2 class="h2">Every payout round</h2>
       <p class="muted measure">Each round claims the pools' trading fees (they are already ZEC) and pays Solana ZEC to holders. Once a week the shielded share is swapped to native ZEC and sent in one batched Zcash transaction. Per-holder shielded amounts are never published. Each round also says what delivering the shielded batch cost and what the team kept after paying it.</p>
-      {#if csvUrl && epochs?.length}<a class="btn ghost csv" href={csvUrl} download="snarks-epochs.csv">Download every round as CSV</a>{/if}
+      {#if csvUrl && epochs?.length}<a class="btn ghost csv" href={csvUrl} download="snarks-epochs.csv">Download every round as CSV</a> <span class="muted small">Dollar columns: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Data by Coingecko API</a></span>{/if}
     </div>
     {#if !epochs}
       <div class="skel" style="height: 240px" aria-busy="true" role="status" aria-label="Loading the payout rounds"></div>

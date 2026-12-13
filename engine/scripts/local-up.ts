@@ -120,6 +120,11 @@ async function main(): Promise<void> {
   }
   await fundPoolAuthority();
 
+  // PAD_LOCAL_UP_SKIP_ZCASH=1: Solana side only, for the Meteora test lane (dbc-live, dbc-config, squads-live, referral-live), which needs no Zcash.
+  if (process.env.PAD_LOCAL_UP_SKIP_ZCASH === "1") {
+    console.log("zcash regtest skipped (PAD_LOCAL_UP_SKIP_ZCASH=1)");
+    return;
+  }
   const { treasuryUA, fundingUA } = await ensureRegtestReady();
   console.log("zcash regtest up. treasury:", treasuryUA.slice(0, 12) + "…", "funding:", fundingUA.slice(0, 12) + "…");
 }

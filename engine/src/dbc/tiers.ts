@@ -1,7 +1,7 @@
 // Who gets what from one trade on a tier's bonding curve, with the program's exact rounding. Pure integer
 // arithmetic, no I/O, no secrets: the HTTP API, the tests and the web copy checks share it.
 //
-// The program (Meteora DBC 0.2.1, f552f20) takes a swap's fee in the quote token in this order, once per swap:
+// The program (Meteora DBC 0.2.1, f552f20; re-checked 2026-12-13 against 0.2.2, 91e696e, the version deployed 2026-10-16: these fee functions are unchanged, test/tiers-property.test.ts) takes a swap's fee in the quote token in this order, once per swap:
 //   fee      = ceil(amount x fee_numerator / 1e9)          state/config.rs:174-187 (get_excluded_fee_amount, Rounding::Up)
 //   protocol = floor(fee x 20 / 100)                       state/config.rs:148-153 (PROTOCOL_FEE_PERCENT, constants.rs:94)
 //   trading  = fee - protocol

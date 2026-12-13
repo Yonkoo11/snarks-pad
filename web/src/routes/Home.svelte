@@ -3,7 +3,7 @@
   import type { Coin, Epoch, PadMode, PadPot, Stats, Treasury } from '../lib/types'
   import type { CoinQuery } from '../lib/coins'
   import { filterCoins, sortCoins } from '../lib/coins'
-  import { zec, usdOfZats } from '../lib/format'
+  import { zec } from '../lib/format'
   import type { FeedState } from '../lib/tape'
   import { zecUsd } from '../lib/usd.svelte'
   import { poll } from '../lib/poll'
@@ -177,7 +177,6 @@
           <span class="label">Paid to holders so far</span>
           <span class="m-big"><Odometer text={zec(paidAll)} delay={450} roll={firstScene} /><span class="m-unit">ZEC</span></span>
           <span class="m-sub">
-            {#if usdOfZats(paidAll, zecUsd.rate)}<span class="mono">{usdOfZats(paidAll, zecUsd.rate)}</span><span class="dot" aria-hidden="true">&middot;</span>{/if}
             {#if nPayments !== null}<span><span class="mono">{nPayments.toLocaleString('en-US')}</span> payments</span>{/if}
           </span>
           <span class="m-sub m-shd"><span class="key hatch" aria-hidden="true"></span><span class="mono">{zec(paidShd ?? 0n)} ZEC</span>&nbsp;of it shielded</span>
@@ -189,7 +188,7 @@
         <div class="pot note onpaper">
           <span class="tape nt2" aria-hidden="true"></span>
           <p class="label">In the pot for the next round</p>
-          <p class="pot-line"><span class="mono pot-big">{padPot ? `${zec(padPot.accruedZats)} ZEC` : '–'}</span>{#if padPot && usdOfZats(padPot.accruedZats, zecUsd.rate)}<span class="pot-usd">{usdOfZats(padPot.accruedZats, zecUsd.rate)}</span>{/if}</p>
+          <p class="pot-line"><span class="mono pot-big">{padPot ? `${zec(padPot.accruedZats)} ZEC` : '–'}</span></p>
           <FillBar fromIso={treasury?.lastEpochAt ?? null} toIso={treasury?.nextEpochAt ?? null} {now} />
           <p class="pot-clock">{#if treasury}<NextPayout at={treasury.nextEpochAt} lastAt={treasury.lastEpochAt} {now} everyMs={treasury.cadence?.roundEveryMs ?? null} />{:else}<span class="mono">–</span>{/if}</p>
           {#if treasury?.nextEpochAt}
@@ -307,12 +306,10 @@
   .m-unit { font-family: var(--f-mono); font-size: 0.42em; color: var(--ink-2); }
   .m-sub { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; font-size: var(--t-14); color: var(--ink-2); }
   .m-sub .mono { color: var(--ink); }
-  .m-sub .dot { color: var(--ink-3); }
   .m-shd { display: inline-flex; align-items: center; gap: var(--s-1); }
   @media (hover: hover) { .meter:hover .m-big { color: var(--pink); transition: color var(--d-fn) var(--ease); } }
   .pot-line { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; }
   .pot-big { font-size: clamp(24px, 2vw, 30px); font-weight: 500; line-height: 1.1; }
-  .pot-usd { font-size: var(--t-14); color: var(--ink-3); }
   .pot-clock { font-size: var(--t-16); font-weight: 700; }
   .cal { min-height: 40px; padding: 0 var(--s-3); font-size: var(--t-14); justify-self: start; }
   .pot-clock :global(.mono) { font-size: var(--t-20); font-weight: 500; }
@@ -338,7 +335,7 @@
   @media (max-width: 900px) {
     /* one column, the proof on the first screen: the head, the till, the pile, then the pot, the
        actions, the day note, the shelves and the tape. The rails dissolve so their pieces can order. */
-    .door { display: flex; flex-direction: column; gap: var(--s-5); }
+    .door { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-5); }
     .d-money, .d-proof { display: contents; }
     .d-head { order: 0; }
     .meter { order: 1; }

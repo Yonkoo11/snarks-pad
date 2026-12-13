@@ -161,7 +161,7 @@ export interface Market {
 export interface TickerCheck { asOf: string; symbol: string; matches: { id: string; name: string; symbol: string; rank: number | null; url: string }[] }
 
 /** GET /coins/:mint/early-buyers: who other than the creator bought in the first 2 seconds after the coin's first trade (null when it has no trades). */
-export interface EarlyBuyers { firstTradeAt: string; buyers2s: number; firstMinuteShareBps: number | null; buyers60s: number }
+export interface EarlyBuyers { firstTradeAt: string; buyers2s: number; firstMinuteShareBps: number | null; buyers60s: number; firstTradeAfterLaunchMs?: number | null }
 
 /** GET /coins/:mint/fixed: what nobody can change about this coin, each value with the account it was read from (`source`; null = one of the engine's own settings). */
 export interface Fixed {
