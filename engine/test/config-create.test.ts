@@ -1,7 +1,7 @@
 // The values the permanent config is built from are ONE module (dbc/reviewed.ts) that audit/CONFIG-REVIEW.md
 // cites. These tests assert it equals the numbers written in that review, so neither can drift alone.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
@@ -10,14 +10,16 @@ import { buildConfigParams } from "../src/dbc/config";
 import { configFieldTable, flattenFields } from "../src/dbc/createConfig";
 import { PERMANENT_VALUE_ENV_VARS, REVIEWED_CONFIG, REVIEWED_MULTISIG, REVIEWED_SERIALIZED, REVIEWED_WINDOW } from "../src/dbc/reviewed";
 
-const REVIEW = readFileSync(join(config.paths.repoRoot, "audit", "CONFIG-REVIEW.md"), "utf8");
+// The review file is internal and not in the public repo; there the first block is skipped, not weakened.
+const REVIEW_FILE = join(config.paths.repoRoot, "audit", "CONFIG-REVIEW.md");
+const REVIEW = existsSync(REVIEW_FILE) ? readFileSync(REVIEW_FILE, "utf8") : "";
 const first = (re: RegExp): string => {
   const m = re.exec(REVIEW);
   if (!m) throw new Error(`CONFIG-REVIEW.md no longer contains ${re}`);
   return m[1]!;
 };
 
-describe("dbc/reviewed.ts equals audit/CONFIG-REVIEW.md", () => {
+describe.if(existsSync(REVIEW_FILE))("dbc/reviewed.ts equals audit/CONFIG-REVIEW.md", () => {
   test("the review cites the module that holds the values", () => {
     expect(REVIEW).toContain("engine/src/dbc/reviewed.ts");
   });
