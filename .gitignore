@@ -3,6 +3,7 @@ ai/
 
 # Secrets and local environment
 .env*
+!.env.example
 *.vars
 .config/
 .keys/

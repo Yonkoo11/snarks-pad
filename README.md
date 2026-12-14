@@ -3,9 +3,9 @@
 # SNARKS pad
 
 [![CI](https://github.com/Yonkoo11/snarks-pad/actions/workflows/ci.yml/badge.svg)](https://github.com/Yonkoo11/snarks-pad/actions/workflows/ci.yml)
-![engine fast lane](https://img.shields.io/badge/engine%20fast%20lane-1075%20pass%2C%200%20fail%2C%202026--11--12-3fb950)
-![web tests](https://img.shields.io/badge/web%20tests-325%20pass%2C%202026--11--13-3fb950)
-![mainnet rounds](https://img.shields.io/badge/mainnet%20rounds-26%20paid%2C%20last%202026--11--10-3fb950)
+![engine fast lane](https://img.shields.io/badge/engine%20fast%20lane-1196%20pass%2C%200%20fail%2C%202026--12--14-3fb950)
+![web tests](https://img.shields.io/badge/web%20tests-370%20pass%2C%202026--12--14-3fb950)
+![mainnet rounds](https://img.shields.io/badge/mainnet%20rounds-34%20paid%2C%20last%202026--12--09-3fb950)
 [![live](https://img.shields.io/badge/live-snarks.fun-3fb950)](https://snarks.fun)
 
 ### Coins on Meteora that pay their holders in ZEC, shielded if you opt in.
@@ -113,7 +113,7 @@ open https://mainnet.zcashexplorer.app/transactions/63a85230d6cef5a5465b3d9a3432
 
 # 6. The fast test lane (no chain)
 git clone https://github.com/Yonkoo11/snarks-pad && cd snarks-pad/engine && bun install && bun run test:fast
-# → 1075 pass, 0 fail, 95 files (2026-11-12)
+# → 1196 pass, 0 fail, 15 skipped (need files the public repo leaves out), 111 files (2026-12-14)
 ```
 
 What this proves: the mainnet instance is running rounds, the ledger adds up to the figure on the site, the tiers and the signer are live, the shielded batch rail has paid real outputs on Zcash mainnet, and most of the money-path tests pass without a chain. What it does not prove: that every holder paid is independent of the team (the ledger does not separate team-owned wallets), or that the full chain lane passes today (last run 2026-10-07, see below).
@@ -125,9 +125,9 @@ What this proves: the mainnet instance is running rounds, the ledger adds up to 
 
 | Capability | Status |
 |---|---|
-| **Engine fast lane** | 1075 pass, 0 fail, 95 files (2026-11-12). Two failures found that day were fixed at the cause: with no config recorded, a new launch's creator share fell back to the old 1% setup (none) instead of the tier's spec (20% of the fee); and one test assumed an empty pad while earlier files left carried shares in the shared test database, so it now starts by clearing them (a precondition added, the assertions are unchanged). |
+| **Engine fast lane** | 1196 pass, 0 fail, 15 skipped because they read internal review files or a wallet tool the public repo does not carry, 111 files (2026-12-14, fresh clone, same run as CI). Two failures found on 2026-11-12 were fixed at the cause: with no config recorded, a new launch's creator share fell back to the old 1% setup (none) instead of the tier's spec (20% of the fee); and one test assumed an empty pad while earlier files left carried shares in the shared test database, so it now starts by clearing them (a precondition added, the assertions are unchanged). |
 | **Engine full chain lane** | 1,450 pass, 0 fail, 131 files against a local validator with the real Meteora DBC, DAMM v2 and Squads programs and a Zcash regtest node, on 2026-10-07. Not re-run since; the engine has changed since then. |
-| **Type checks** | Engine `typecheck`: 0 errors. Web `check`: 0 errors, 0 warnings (test files are left to `bun test`, which the type checker has no types for). Web tests: 325 pass, 0 fail, 37 files; web build passes (2026-11-12). |
+| **Type checks** | Engine `typecheck`: 0 errors. Web `check`: 0 errors, 0 warnings (test files are left to `bun test`, which the type checker has no types for). Web tests: 370 pass, 0 fail, 43 files; web check 0 errors (2026-12-14). |
 | **Mainnet payouts** | Real. 44 rounds, 4.5698 ZEC in 4,975 payments (the Stats page, 2026-12-13); the latest round (2026-12-09) paid 79 Solana wallets and 4 shielded addresses. Every round lists its transactions on the Payouts page. |
 | **The shielded batch rail on Zcash mainnet** | Real. First batch of two outputs (tx 63a85230…, height 3,502,208) and the engine's own bridge swap (tx d826f2d9…, height 3,502,669). Batches of 20, 100 and 625 recipients measured on regtest; the engine caps a transaction at 350. |
 | **Graduation** | Real on mainnet: $SNARKS filled its curve on 2026-10-11 and moved to its DAMM v2 pool; 2 of 42 coins have graduated. |
@@ -175,6 +175,7 @@ The panel code is `web/src/components/HedgePanel.svelte` and `PredictPanel.svelt
 Every coin page on https://snarks.fun now has two cards built on the CoinGecko API, plus dollar columns on the payout CSV.
 
 - **Market check.** CoinGecko's on-chain read of the coin's pools next to the price this pad reads from the chain, how far they differ, and every look-alike pool that trades the same mint, each with its gap from the real pool. A Meteora coin changes pool address at graduation, so look-alikes are the real way a buyer ends up in the wrong pool.
+- **Market check board at `/market`.** One table for every coin on the pad: CoinGecko's pool price, liquidity, 24h volume and trades, and the gap to the pad's own read, sortable. Coins CoinGecko has not indexed show as such, never as zero. One cached call (`GET /api/coins/market-board`, 15 minute cache, 4 reads at a time), so at most 42 coin reads per 15 minutes (168 an hour) however many people open the page, inside the 250 an hour cap.
 - **Who bought first.** How many wallets bought in the first 2 and 60 seconds, and what share of the first minute they took, from the pad's own trade log.
 - **Second opinion.** [TrueChart](https://truechartdex.com) checks the same mint: mint and freeze authority, top holders, price impact of a 0.5 SOL buy, clusters. TrueChart also reads CoinGecko, so the card shows the holder count from the chain and from CoinGecko side by side.
 - **Ticker warning on the launch form.** Typing a ticker CoinGecko already lists shows the coin and a link. A warning only; it never blocks a launch and says nothing if the check fails.
@@ -184,9 +185,9 @@ How the CoinGecko API is used: pro API (`pro-api.coingecko.com`, header `x-cg-pr
 
 How Solana is used: coins launch on Meteora's Dynamic Bonding Curve and graduate to DAMM v2; fees are claimed to a Squads vault; the Market check reads the DAMM v2 pool CoinGecko lists and compares it with the pool address the pad stores.
 
-Config (names only, values stay on the server): `COINGECKO_API_KEY`, optional `COINGECKO_MAX_PER_HOUR` (default 250), optional `TRUECHART_URL` (default https://truechartdex.com).
+Config (names only, values stay on the server; templates in `engine/.env.example` and `web/.env.example`): `COINGECKO_API_KEY`, optional `COINGECKO_MAX_PER_HOUR` (default 250), optional `TRUECHART_URL` (default https://truechartdex.com).
 
-**What is new for Long Tail (built 10 to 13 Dec 2026, `git log --since='2026-12-10 00:00'`) and what is not.** The pad itself predates the hackathon: launch on Meteora, holder payouts and shielded ZEC delivery were already live on snarks.fun before 1 Dec, and are not part of this entry. New, all from the CoinGecko API or built to check it: the Market check card and `/api/coins/{mint}/market`, the ticker warning on the launch form and `/api/ticker-check`, the dollar columns on the rounds CSV, the 5 minute cache and 250 an hour cap, the Second opinion card (TrueChart) and `/api/coins/{mint}/truechart`, the Who bought first card and its route, and the developers page and llms.txt entries for these routes. The Dec 5 to 7 hedge and practice-market work belongs to a different hackathon and is not submitted here.
+**What is new for Long Tail (built 10 to 14 Dec 2026, `git log --since='2026-12-10 00:00'`) and what is not.** The pad itself predates the hackathon: launch on Meteora, holder payouts and shielded ZEC delivery were already live on snarks.fun before 1 Dec, and are not part of this entry. New, all from the CoinGecko API or built to check it: the Market check card and `/api/coins/{mint}/market`, the `/market` board and `/api/coins/market-board`, the ticker warning on the launch form and `/api/ticker-check`, the dollar columns on the rounds CSV, the 5 minute cache and 250 an hour cap, the Second opinion card (TrueChart) and `/api/coins/{mint}/truechart`, the Who bought first card and its route, and the developers page and llms.txt entries for these routes. The Dec 5 to 7 hedge and practice-market work belongs to a different hackathon and is not submitted here.
 
 ![Market check on a coin page, 1440 px, light](assets/readme/market-check-1440-light.png)
 ![Market check on a coin page, 390 px, dark](assets/readme/market-check-390-dark.png)
@@ -199,7 +200,7 @@ curl -s https://snarks.fun/api/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNv
 curl -s https://snarks.fun/api/coins/ABnpAh5jdjD78iAuzsSgT6y57m3hUKpxEKBeeYaddNvJ/truechart | head -c 120
 # {"asOf":"2026-12-10T15:34:34.532Z","verdict":"No flags","why":"","mintAuthoritySet":false,"freezeAuthoritySet":false, ...
 cd engine && bun test test/market-*.test.ts test/epochs-csv.test.ts test/api-ticker-route.test.ts
-# 78 pass, 0 fail (8 files)
+# 84 pass, 0 fail (9 files, 2026-12-14)
 ```
 
 | Claim | Status |
@@ -347,10 +348,10 @@ The site runs with `cd web && bun install && bun run dev` against that API.
 ```bash
 cd engine
 bun run typecheck       # engine type check
-bun run test:fast       # fast lane, no chain: 1075 pass, 0 fail, 95 files (2026-11-12)
+bun run test:fast       # fast lane, no chain: 1196 pass, 0 fail, 15 skipped, 111 files (2026-12-14)
 cd ../web
 bun run check           # svelte-check and tsc
-bun run test            # 325 pass, 0 fail, 37 files (2026-11-13)
+bun run test            # 370 pass, 0 fail, 43 files (2026-12-14)
 ```
 
 The full chain lane (`bun run test` in `engine/` with `bun run local:up` running) adds every test that needs the validator or the regtest node: 1,450 pass, 0 fail, 131 files on 2026-10-07. It covers launch and co-sign, the launch window, claims through the vault, graduation and the DAMM v2 position fee, the holder samples, the swap state machine with refusals and refunds, batch payments and expired-transaction resend. Run one lane at a time; the lanes share a test database.
