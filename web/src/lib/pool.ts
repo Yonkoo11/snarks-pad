@@ -2,6 +2,7 @@
 // buys and sells, buyers and sellers, liquidity) and the pool's own recent trades with the wallets that made them. Everything is
 // priced in ZEC, the pool's quote token, so no figure here goes through a dollar rate. Same limits as the candle source: 30 reads
 // a minute from one address, so every read is shared for 30 s. Mainnet only; the caller shows a plain line elsewhere.
+import { providerOff } from './chartSource'
 import { ProviderDown, ProviderLimited } from './providerErrors'
 
 const GT = 'https://api.geckoterminal.com/api/v2/networks/solana/pools'
@@ -36,6 +37,7 @@ function shared<T>(key: string, make: () => Promise<T>): Promise<T> {
   return p
 }
 async function get(url: string): Promise<unknown> {
+  if (providerOff()) throw new ProviderDown('off')
   let r: Response
   try { r = await fetch(url, { headers: { accept: 'application/json' } }) } catch { throw new ProviderDown('network') }
   if (r.status === 429) throw new ProviderLimited('rate limited')

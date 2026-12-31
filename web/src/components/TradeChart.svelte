@@ -265,7 +265,7 @@
     {sourceLine}{#if res}<Prov label="chart" src={res.source === 'geckoterminal' ? 'GeckoTerminal OHLCV for this pool, read in your browser, priced in ZEC (the pool\'s quote token)' : 'The pad API price history, one point per trade the pad recorded'} n={candles.length} at={res.at} {now} note={res.source === 'geckoterminal' ? 'The newest candle moves with the pad\'s live price and is replaced by the source on its next read.' : 'It does not include trades made outside the pad\'s buy box.'} />{/if}
     {#if res?.note}<span class="warn"> {res.note}</span>{/if}
     Rounds that paid this coin are the dashed lines. {#if last}Last candle {ago(new Date(last.time * 1000).toISOString(), now)}.{/if}
-    Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts</a>, data by <a href="https://www.geckoterminal.com/" target="_blank" rel="noopener noreferrer">GeckoTerminal</a>.
+    Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts</a>{#if res?.source === 'geckoterminal'}, data by <a href="https://www.geckoterminal.com/" target="_blank" rel="noopener noreferrer">GeckoTerminal</a>{/if}.
   </p>
 </section>
 

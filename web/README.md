@@ -20,6 +20,7 @@ Optional env (never put secrets here, none are needed):
 | `VITE_API` | unset (mock) | `real` switches from the in-browser mock to the engine API |
 | `VITE_API_BASE` | `http://localhost:8787/api` | engine base URL |
 | `VITE_RPC` | `http://127.0.0.1:8899` | Solana RPC used to send signed launch/trade transactions in real mode |
+| `VITE_CHART_SOURCE` | unset | `recorded` keeps visitors' browsers off GeckoTerminal: charts, market numbers and trades then show only the trades the pad recorded |
 
 ## Screens
 
